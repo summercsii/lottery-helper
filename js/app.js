@@ -27,6 +27,10 @@
     googleCredential: '',
     fbPages: [],
     communityFbPages: [],
+    communityPages: [],
+    communityRules: [],
+    communityEvents: [],
+    activeCommunityPageId: '',
     isAdmin: false,
     currentView: 'dashboard',
   };
@@ -970,7 +974,7 @@
     if (COMMUNITY_API_BASE) {
       status.classList.add('is-configured');
       status.querySelector('strong').textContent = '正在連線社群管理後端';
-      statusText.textContent = '操作歷程會自動寫入公司資料庫，並依管理員角色控管可見範圍。';
+      statusText.textContent = '每個粉專的機器人狀態、回覆規則與執行紀錄會分開管理。';
       communityApi('/api/health', { method: 'GET' }).then(() => {
         status.querySelector('strong').textContent = '社群管理後端已連線';
         status.classList.add('is-online');
@@ -979,6 +983,22 @@
         statusText.textContent = err.message;
       });
     }
+    $('#communityBotGrid').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-community-bot]');
+      if (button) selectCommunityBot(button.dataset.communityBot);
+    });
+    $('#ruleList').addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-rule-action]');
+      if (!button) return;
+      const action = button.dataset.ruleAction;
+      try {
+        await communityApi('/api/rules/' + encodeURIComponent(button.dataset.id), {
+          method: action === 'delete' ? 'DELETE' : 'PATCH',
+          body: action === 'delete' ? undefined : JSON.stringify({ enabled: action === 'enable' }),
+        });
+        await loadCommunityRules();
+      } catch (err) { showToast(err.message, 'error'); }
+    });
     $('#btnConnectPage').addEventListener('click', async () => {
       if ($('#communityPageSelect').value === '') {
         showToast('請先選擇粉絲專頁。', 'warning');
@@ -1013,7 +1033,9 @@
           keywords: $('#ruleKeywords').value.split(/[,，\n]/).map(s => s.trim()).filter(Boolean),
           reply: $('#ruleReply').value.trim(), enabled: $('#ruleEnabled').checked,
         }) });
-        $('#ruleForm').reset(); await loadCommunityRules(); showToast('回覆規則已新增。', 'success');
+        $('#ruleForm').reset();
+        if (state.activeCommunityPageId) $('#rulePage').value = state.activeCommunityPageId;
+        await loadCommunityRules(); showToast('回覆規則已新增。', 'success');
       } catch (err) { showToast(err.message, 'error'); }
       finally { button.disabled = false; }
     });
@@ -1026,7 +1048,6 @@
 
   function refreshCommunity() {
     if (!COMMUNITY_API_BASE) return;
-    loadCommunityAudit().catch(err => showToast(err.message, 'error'));
     loadCommunityRules().catch(err => showToast(err.message, 'error'));
     loadCommunityPages().catch(err => showToast(err.message, 'error'));
     loadCommunityEvents().catch(err => showToast(err.message, 'error'));
@@ -1034,18 +1055,22 @@
 
   async function loadCommunityPages() {
     const { pages = [] } = await communityApi('/api/pages', { method: 'GET' });
+    state.communityPages = pages;
+    if (state.activeCommunityPageId && !pages.some(p => p.pageId === state.activeCommunityPageId)) state.activeCommunityPageId = '';
     const reauthButton = $('#btnCommunityReauth');
     if (reauthButton && pages.length > 0) reauthButton.classList.remove('hidden');
     $('#rulePage').innerHTML = '<option value="">選擇已連結粉專</option>' + pages.map(p =>
       '<option value="' + escapeHtml(p.pageId) + '">' + escapeHtml(p.pageName) + '</option>'
     ).join('');
+    $('#rulePage').disabled = true;
+    if (state.activeCommunityPageId) $('#rulePage').value = state.activeCommunityPageId;
+    renderCommunityBots();
   }
 
   async function loadCommunityEvents() {
     const { events = [] } = await communityApi('/api/events', { method: 'GET' });
-    $('#automationLogList').innerHTML = events.length ? events.map(e =>
-      '<article class="community-entry"><div class="community-entry-head"><strong class="rule-state ' + (e.result === 'sent' ? 'enabled' : '') + '">' + (e.result === 'sent' ? '已送出' : e.result === 'failed' ? '送出失敗' : '處理中') + '</strong><span>' + escapeHtml(e.createdAt) + '</span></div><small>留言 ID：' + escapeHtml(e.commentId) + (e.errorMessage ? '<br>原因：' + escapeHtml(e.errorMessage) : '') + '</small></article>'
-    ).join('') : '<p class="empty-state">目前沒有自動回覆事件。</p>';
+    state.communityEvents = events;
+    renderCommunityEvents();
   }
 
   async function loadAuditLog() {
@@ -1066,42 +1091,82 @@
         '<small>' + escapeHtml(entry.createdAt) + ' · ' + escapeHtml(entry.module) + (detailText ? ' · ' + escapeHtml(detailText) : '') + '</small></article>';
     }).join('') : '<p class="empty-state">目前還沒有操作紀錄。</p>';
     const auditList = $('#auditList');
-    const communityList = $('#communityAuditList');
     if (auditList) auditList.innerHTML = render(logs);
-    if (communityList) communityList.innerHTML = render(logs.slice(0, 8));
     $('#auditHeading').textContent = isAdmin ? '全員操作紀錄' : '我的操作紀錄';
     $('#auditDescription').textContent = isAdmin ? '管理員可檢視公司同仁的模組操作歷程。' : '此處僅顯示你自己的操作歷程。';
-  }
-
-  function loadCommunityAudit() {
-    return loadAuditLog();
   }
 
   function logActivity(action, details = {}, module = 'raffle') {
     if (!COMMUNITY_API_BASE || !state.googleCredential) return;
     communityApi('/api/audit', { method: 'POST', body: JSON.stringify({ module, action, details }) })
       .then(() => {
-        if (state.currentView === 'audit' || state.currentView === 'community') loadAuditLog().catch(() => {});
+        if (state.currentView === 'audit') loadAuditLog().catch(() => {});
       })
       .catch((err) => console.warn('[Audit] 操作紀錄寫入失敗：', err.message));
   }
 
   async function loadCommunityRules() {
     const { rules = [] } = await communityApi('/api/rules', { method: 'GET' });
-    $('#ruleList').innerHTML = rules.length ? rules.map((r) =>
+    state.communityRules = rules;
+    renderCommunityBots();
+    renderCommunityRules();
+  }
+
+  function renderCommunityBots() {
+    const grid = $('#communityBotGrid');
+    if (!grid) return;
+    if (!state.communityPages.length) {
+      grid.innerHTML = '<article class="community-bot-empty"><div class="community-bot-empty-icon">＋</div><strong>尚未連結粉絲專頁</strong><p>先完成上方社群授權，再把要管理的粉專連結進來。</p></article>';
+      return;
+    }
+    grid.innerHTML = state.communityPages.map(page => {
+      const rules = state.communityRules.filter(rule => String(rule.pageId) === String(page.pageId));
+      const enabledCount = rules.filter(rule => rule.enabled).length;
+      const fbStatus = page.fbWebhookSubscribed ? 'FB 通知已連結' : 'FB 通知待設定';
+      const igStatus = page.igAccountId ? (page.igWebhookSubscribed ? 'IG 已連結' : 'IG 通知待設定') : '未綁定 IG';
+      const isActive = String(state.activeCommunityPageId) === String(page.pageId);
+      return '<article class="community-bot-card ' + (isActive ? 'is-active' : '') + '">' +
+        '<div class="community-bot-card-head"><div class="community-bot-avatar" aria-hidden="true">' + escapeHtml((page.pageName || '粉').slice(0, 1)) + '</div><div class="community-bot-title"><h3>' + escapeHtml(page.pageName) + '</h3><span>Facebook 粉絲專頁機器人</span></div><span class="community-bot-dots" aria-hidden="true">•••</span></div>' +
+        '<div class="community-bot-card-body"><div class="community-bot-platforms"><span class="bot-platform-chip ' + (page.fbWebhookSubscribed ? 'is-ready' : '') + '">' + escapeHtml(fbStatus) + '</span><span class="bot-platform-chip ' + (page.igWebhookSubscribed ? 'is-ready' : '') + '">' + escapeHtml(igStatus) + '</span></div>' +
+        '<div class="community-bot-summary"><strong>' + rules.length + '</strong> 條自動回覆規則 <span>·</span> <strong>' + enabledCount + '</strong> 條啟用中</div>' +
+        '<button class="btn btn-primary community-bot-manage" type="button" data-community-bot="' + escapeHtml(page.pageId) + '">' + (isActive ? '正在管理此機器人' : '管理機器人') + ' <span aria-hidden="true">›</span></button></div></article>';
+    }).join('');
+  }
+
+  function selectCommunityBot(pageId) {
+    const page = state.communityPages.find(item => String(item.pageId) === String(pageId));
+    if (!page) return;
+    state.activeCommunityPageId = String(pageId);
+    $('#rulePage').value = String(pageId);
+    $('#rulePage').disabled = true;
+    $('#communityBotSettingsTitle').textContent = page.pageName + '｜機器人設定';
+    renderCommunityBots();
+    renderCommunityRules();
+    renderCommunityEvents();
+    $('#communityBotSettings').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderCommunityRules() {
+    const list = $('#ruleList');
+    if (!list) return;
+    const rules = state.activeCommunityPageId
+      ? state.communityRules.filter(rule => String(rule.pageId) === state.activeCommunityPageId)
+      : [];
+    list.innerHTML = rules.length ? rules.map((r) =>
       '<article class="community-entry"><div class="community-entry-head"><strong>' + escapeHtml(r.platform.toUpperCase()) + ' · ' + (r.action === 'private_reply' ? '私訊' : '公開回覆') + '</strong><span class="rule-state ' + (r.enabled ? 'enabled' : '') + '">' + (r.enabled ? '啟用中' : '停用') + '</span></div>' +
       '<p>關鍵字：' + escapeHtml((r.keywords || []).join('、')) + '</p><small>' + escapeHtml(r.postUrl) + '</small><div class="community-entry-actions"><button class="btn btn-sm btn-outline" data-rule-action="' + (r.enabled ? 'disable' : 'enable') + '" data-id="' + escapeHtml(r.id) + '">' + (r.enabled ? '停用' : '啟用') + '</button><button class="btn btn-sm btn-outline btn-danger-outline" data-rule-action="delete" data-id="' + escapeHtml(r.id) + '">刪除</button></div></article>'
-    ).join('') : '<p class="empty-state">目前沒有回覆規則。</p>';
-    $$('[data-rule-action]').forEach((button) => button.addEventListener('click', async () => {
-      const action = button.dataset.ruleAction;
-      try {
-        await communityApi('/api/rules/' + encodeURIComponent(button.dataset.id), {
-          method: action === 'delete' ? 'DELETE' : 'PATCH',
-          body: action === 'delete' ? undefined : JSON.stringify({ enabled: action === 'enable' }),
-        });
-        await loadCommunityRules();
-      } catch (err) { showToast(err.message, 'error'); }
-    }));
+    ).join('') : '<p class="empty-state">請先從上方選擇「管理機器人」，這裡會只顯示該粉專的規則。</p>';
+  }
+
+  function renderCommunityEvents() {
+    const list = $('#automationLogList');
+    if (!list) return;
+    const events = state.activeCommunityPageId
+      ? state.communityEvents.filter(event => String(event.pageId) === state.activeCommunityPageId)
+      : [];
+    list.innerHTML = events.length ? events.map(e =>
+      '<article class="community-entry"><div class="community-entry-head"><strong class="rule-state ' + (e.result === 'sent' ? 'enabled' : '') + '">' + (e.result === 'sent' ? '已送出' : e.result === 'failed' ? '送出失敗' : '處理中') + '</strong><span>' + escapeHtml(e.createdAt) + '</span></div><small>' + escapeHtml(e.pageName || '') + (e.pageName ? ' · ' : '') + '留言 ID：' + escapeHtml(e.commentId) + (e.errorMessage ? '<br>原因：' + escapeHtml(e.errorMessage) : '') + '</small></article>'
+    ).join('') : '<p class="empty-state">目前沒有這個粉專的自動化事件。</p>';
   }
 
   function updatePlatformUI() {

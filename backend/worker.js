@@ -187,11 +187,16 @@ export default {
         return reply(request, env, { id }, 201);
       }
       if (url.pathname === '/api/pages' && request.method === 'GET') {
-        const pages = await env.DB.prepare('SELECT page_id AS pageId,page_name AS pageName FROM connected_pages ORDER BY page_name').all();
+        const pages = await env.DB.prepare('SELECT page_id AS pageId,page_name AS pageName,ig_account_id AS igAccountId,fb_webhook_subscribed AS fbWebhookSubscribed,ig_webhook_subscribed AS igWebhookSubscribed FROM connected_pages ORDER BY page_name').all();
+        for (const page of pages.results || []) {
+          page.igAccountId = page.igAccountId || '';
+          page.fbWebhookSubscribed = !!page.fbWebhookSubscribed;
+          page.igWebhookSubscribed = !!page.igWebhookSubscribed;
+        }
         return reply(request, env, { pages: pages.results || [] });
       }
       if (url.pathname === '/api/events' && request.method === 'GET') {
-        const events = await env.DB.prepare("SELECT rule_id AS ruleId,comment_id AS commentId,result,error_message AS errorMessage,created_at AS createdAt FROM webhook_events ORDER BY created_at DESC LIMIT 100").all();
+        const events = await env.DB.prepare('SELECT e.rule_id AS ruleId,e.page_id AS pageId,p.page_name AS pageName,e.comment_id AS commentId,e.result,e.error_message AS errorMessage,e.created_at AS createdAt FROM webhook_events e LEFT JOIN connected_pages p ON p.page_id=e.page_id ORDER BY e.created_at DESC LIMIT 100').all();
         return reply(request, env, { events: events.results || [] });
       }
       if (url.pathname === '/api/pages/connect' && request.method === 'POST') {

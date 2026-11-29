@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="apple-touch-icon" href="img/favicon.png">
-  <link rel="stylesheet" href="css/style.css?v=20261129d">
+  <link rel="stylesheet" href="css/style.css?v=20261129e">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script async defer crossorigin="anonymous" src="https://connect.facebook.net/zh_TW/sdk.js"></script>
 </head>
@@ -344,7 +344,7 @@
     <div class="container">
       <div class="platform-title">
         <h1>社群管理</h1>
-        <p>獨立管理社群授權、指定貼文自動回覆與團隊操作歷程。</p>
+        <p>每個已連結粉絲專頁都有獨立的聊天機器人設定與自動化紀錄。</p>
       </div>
       <div class="community-status" id="communityStatus" role="status">
         <strong>社群管理後端尚未連線</strong>
@@ -364,24 +364,19 @@
           <span id="connectedPageStatus" class="hint"></span>
         </div>
       </section>
-      <div class="community-grid">
-        <section class="card">
-          <div class="card-header"><h2>系統操作歷程</h2></div>
-          <div class="card-body">
-            <p class="audit-explainer">抓取留言、抽獎、匯出、連結粉專、建立或修改自動回覆規則等操作，由系統自動記錄人員、時間與模組。</p>
-            <div class="community-list-wrap"><h3>最近操作</h3><div id="communityAuditList" class="community-list"><p class="empty-state">操作後會自動產生紀錄。</p></div></div>
-            <a class="btn btn-outline" href="#" data-open-view="audit">開啟完整操作紀錄</a>
-          </div>
-        </section>
-        <section class="card">
-          <div class="card-header"><h2>關鍵字自動回覆</h2></div>
+      <section class="community-bots-section">
+        <div class="community-section-heading"><div><h2>我的聊天機器人</h2><p>每個粉專各自管理規則與回覆紀錄。</p></div></div>
+        <div id="communityBotGrid" class="community-bot-grid"><p class="empty-state">載入已連結的粉絲專頁…</p></div>
+      </section>
+      <section class="card community-bot-settings" id="communityBotSettings">
+          <div class="card-header"><h2 id="communityBotSettingsTitle">機器人設定</h2><button type="button" class="btn btn-sm btn-outline" id="btnCommunityAuditLink" data-open-view="audit">系統操作歷程</button></div>
           <div class="card-body">
             <form id="ruleForm" class="community-form">
               <div class="form-row">
                 <div class="form-group"><label for="rulePlatform">平台</label><select id="rulePlatform" class="input"><option value="facebook">Facebook</option><option value="instagram">Instagram</option></select></div>
                 <div class="form-group"><label for="ruleAction">觸發後動作</label><select id="ruleAction" class="input"><option value="public_reply">公開回覆留言</option><option value="private_reply">私訊留言者</option></select></div>
               </div>
-              <div class="form-group"><label for="rulePage">已連結粉專</label><select id="rulePage" class="input" required><option value="">先連結粉專</option></select></div>
+              <div class="form-group"><label for="rulePage">目前管理的粉專</label><select id="rulePage" class="input" required disabled><option value="">請先選擇上方的機器人</option></select><small class="hint">每條規則都會綁定到目前選取的粉專機器人。</small></div>
               <div class="form-group"><label for="rulePostId">平台貼文 ID</label><input id="rulePostId" class="input" required placeholder="Facebook：粉專ID_貼文ID；Instagram：Media ID"><small class="hint">需填 API 貼文 ID，方便準確比對指定貼文留言。</small></div>
               <div class="form-group"><label for="rulePostUrl">指定貼文網址</label><input id="rulePostUrl" type="url" class="input" required placeholder="貼上要監聽的 FB／IG 貼文網址"></div>
               <div class="form-group"><label for="ruleKeywords">觸發關鍵字</label><input id="ruleKeywords" class="input" required placeholder="例如：桌布, 我要, 參加"><small class="hint">以逗號分隔，留言符合任一關鍵字時觸發。</small></div>
@@ -390,11 +385,10 @@
               <button class="btn btn-primary" type="submit" id="btnSaveRule">新增回覆規則</button>
             </form>
             <div class="community-list-wrap"><h3>自動回覆規則</h3><div id="ruleList" class="community-list"><p class="empty-state">後端連線後會顯示已建立的規則。</p></div></div>
-            <div class="community-list-wrap"><h3>自動回覆紀錄</h3><div id="automationLogList" class="community-list"><p class="empty-state">後端連線後會顯示事件結果。</p></div></div>
+            <div class="community-list-wrap"><h3>自動化執行紀錄</h3><div id="automationLogList" class="community-list"><p class="empty-state">後端連線後會顯示事件結果。</p></div></div>
             <p class="community-footnote">Meta 會限制私訊時效與每則留言的私訊次數；規則啟用前需先確認所需權限已核准。</p>
           </div>
-        </section>
-      </div>
+      </section>
     </div>
   </main>
 
@@ -492,6 +486,6 @@
   </footer>
 
   <script src="js/community-config.js?v=20261129c"></script>
-  <script src="js/app.js?v=20261129d"></script>
+  <script src="js/app.js?v=20261129e"></script>
 </body>
 </html>
