@@ -104,6 +104,26 @@ input, textarea, select { font-family: inherit; }
   background: rgba(255,255,255,.2);
   color: #fff;
 }
+.nav-tab[data-view="community"] { border: 1px solid rgba(255,255,255,.28); }
+.community-view .platform-title { padding-bottom: 18px; }
+.community-status { display: flex; flex-direction: column; gap: 3px; padding: 14px 18px; margin-bottom: 20px; border: 1px solid #fcd34d; border-radius: var(--radius); background: #fffbeb; color: #92400e; font-size: .9rem; }
+.community-status.is-configured { border-color: #93c5fd; background: #eff6ff; color: #1e40af; }
+.community-status.is-online { border-color: #86efac; background: #f0fdf4; color: #166534; }
+.community-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.community-form { padding-top: 18px; }
+.community-form .form-group { margin-bottom: 12px; }
+.community-form .form-row { gap: 12px; }
+.community-list-wrap { border-top: 1px solid var(--border); margin-top: 22px; padding-top: 16px; }
+.community-list-wrap h3 { font-size: .95rem; margin-bottom: 10px; }
+.community-list { display: grid; gap: 10px; max-height: 420px; overflow: auto; }
+.community-entry { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; background: #fff; }
+.community-entry-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; font-size: .85rem; }
+.community-entry-head span, .community-entry small { color: var(--text-muted); font-size: .78rem; overflow-wrap: anywhere; }
+.community-entry p { margin: 8px 0 4px; font-size: .88rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.community-entry-actions { display: flex; gap: 8px; margin-top: 10px; }
+.rule-state.enabled { color: #15803d; font-weight: 700; }
+.rule-enable { margin: 10px 0 16px; }
+.community-footnote { margin-top: 14px; font-size: .78rem; color: var(--text-muted); line-height: 1.6; }
 .header-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .btn-help {
   background: none;
@@ -922,6 +942,7 @@ img.rw-avatar { background: none; }
 }
 
 @media (max-width: 768px) {
+  .community-grid { grid-template-columns: 1fr; }
   .user-name { display: none; }
   .login-body { padding: 24px 20px; }
   .login-logo { padding: 32px 20px 20px; }

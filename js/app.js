@@ -12,6 +12,8 @@
 
   // Facebook App ID — 請替換為你在 Meta for Developers 建立的 App ID
   const FB_APP_ID = '2198522584074852';
+  // Set to the deployed Worker origin to enable shared community features.
+  const COMMUNITY_API_BASE = window.COMMUNITY_API_BASE || '';
 
   // ---- State ----
   const state = {
@@ -22,6 +24,7 @@
     winners: [],
     prizes: [{ name: '獎品 1', count: 1 }],
     user: null,
+    googleCredential: '',
   };
   let googleIdentityInitialized = false;
 
@@ -49,6 +52,7 @@
     bindFbLogin();
     bindPostUrlClear();
     bindPagePickerDismiss();
+    bindCommunity();
   }
 
   // ---- Google Auth ----
@@ -129,9 +133,11 @@
       email: email,
       picture: payload.picture || '',
     };
+    state.googleCredential = response.credential;
 
     try {
       sessionStorage.setItem('lottery_user', JSON.stringify(user));
+      sessionStorage.setItem('lottery_google_credential', response.credential);
     } catch (e) {}
 
     onLoginSuccess(user);
@@ -144,6 +150,7 @@
 
   function onLoginSuccess(user) {
     state.user = user;
+    try { state.googleCredential = state.googleCredential || sessionStorage.getItem('lottery_google_credential') || ''; } catch (e) {}
 
     // Hide login overlay
     $('#loginOverlay').classList.add('hidden');
@@ -169,6 +176,8 @@
   function bindLogout() {
     $('#btnLogout').addEventListener('click', () => {
       try { sessionStorage.removeItem('lottery_user'); } catch (e) {}
+      try { sessionStorage.removeItem('lottery_google_credential'); } catch (e) {}
+      state.googleCredential = '';
       state.user = null;
       $('#userInfo').hidden = true;
       $('#loginError').hidden = true;
@@ -835,14 +844,158 @@
 
   // ---- Platform Tabs ----
   function bindPlatformTabs() {
-    $$('.nav-tab').forEach((tab) => {
+    $$('[data-platform].nav-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
+        $('#communityView').hidden = true;
+        document.querySelector('.main').hidden = false;
         $$('.nav-tab').forEach((t) => t.classList.remove('active'));
         tab.classList.add('active');
         state.platform = tab.dataset.platform;
         updatePlatformUI();
       });
     });
+    $('#navCommunity').addEventListener('click', () => {
+      $$('.nav-tab').forEach((t) => t.classList.remove('active'));
+      $('#navCommunity').classList.add('active');
+      document.querySelector('.main').hidden = true;
+      $('#communityView').hidden = false;
+      refreshCommunity();
+    });
+  }
+
+  // ---- Community workspace ----
+  function communityApi(path, options = {}) {
+    if (!COMMUNITY_API_BASE) return Promise.reject(new Error('社群管理後端尚未設定'));
+    if (!state.googleCredential) return Promise.reject(new Error('登入憑證已失效，請登出後重新登入'));
+    const headers = Object.assign({
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + state.googleCredential,
+    }, options.headers || {});
+    return fetch(COMMUNITY_API_BASE.replace(/\/$/, '') + path, Object.assign({}, options, { headers }))
+      .then(async (resp) => {
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.error || '後端請求失敗 (' + resp.status + ')');
+        return data;
+      });
+  }
+
+  function bindCommunity() {
+    const status = $('#communityStatus');
+    const statusText = status.querySelector('span');
+    if (COMMUNITY_API_BASE) {
+      status.classList.add('is-configured');
+      status.querySelector('strong').textContent = '正在連線社群管理後端';
+      statusText.textContent = '同仁紀錄與回覆規則將存放於公司資料庫。';
+      communityApi('/api/health', { method: 'GET' }).then(() => {
+        status.querySelector('strong').textContent = '社群管理後端已連線';
+        status.classList.add('is-online');
+      }).catch((err) => {
+        status.querySelector('strong').textContent = '後端尚未連線';
+        statusText.textContent = err.message;
+      });
+    }
+    $('#recordEmployee').value = state.user ? state.user.name : '';
+    $('#btnConnectPage').addEventListener('click', async () => {
+      const pageSelect = $('#fbPageSelect');
+      const selectedPage = pageSelect && state.fbPages && state.fbPages[Number(pageSelect.dataset.index || 0)];
+      const pageToken = $('#accessToken').value;
+      if (!selectedPage || !pageToken) {
+        showToast('請先回 Facebook 抽獎頁登入並選擇粉專。', 'warning');
+        return;
+      }
+      try {
+        const result = await communityApi('/api/pages/connect', { method: 'POST', body: JSON.stringify({
+          pageId: selectedPage.id, pageName: selectedPage.name, pageToken,
+        }) });
+        const subscriptions = [result.subscribed ? 'FB 已訂閱' : 'FB 訂閱未成功'];
+        if (result.igLinked) subscriptions.push(result.igSubscribed ? 'IG 已訂閱' : 'IG 訂閱未成功');
+        const details = [result.subscribeMessage, result.igSubscribeMessage].filter(Boolean).join('；');
+        $('#connectedPageStatus').textContent = '✓ 已加密連結：' + selectedPage.name + ' · ' + subscriptions.join(' · ') + (details ? ' · ' + details : '');
+        await loadCommunityPages();
+        showToast('粉專已安全連結至社群管理。', 'success');
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+    $('#recordForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = $('#btnSaveRecord'); button.disabled = true;
+      try {
+        await communityApi('/api/records', { method: 'POST', body: JSON.stringify({
+          employee: $('#recordEmployee').value.trim(), type: $('#recordType').value,
+          platform: $('#recordPlatform').value, status: $('#recordStatus').value,
+          link: $('#recordLink').value.trim(), note: $('#recordNote').value.trim(),
+        }) });
+        $('#recordNote').value = ''; $('#recordLink').value = '';
+        await loadCommunityRecords(); showToast('工作紀錄已新增。', 'success');
+      } catch (err) { showToast(err.message, 'error'); }
+      finally { button.disabled = false; }
+    });
+    $('#ruleForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = $('#btnSaveRule'); button.disabled = true;
+      try {
+        await communityApi('/api/rules', { method: 'POST', body: JSON.stringify({
+          platform: $('#rulePlatform').value, action: $('#ruleAction').value,
+          pageId: $('#rulePage').value, postId: $('#rulePostId').value.trim(), postUrl: $('#rulePostUrl').value.trim(),
+          keywords: $('#ruleKeywords').value.split(/[,，\n]/).map(s => s.trim()).filter(Boolean),
+          reply: $('#ruleReply').value.trim(), enabled: $('#ruleEnabled').checked,
+        }) });
+        $('#ruleForm').reset(); await loadCommunityRules(); showToast('回覆規則已新增。', 'success');
+      } catch (err) { showToast(err.message, 'error'); }
+      finally { button.disabled = false; }
+    });
+    $('#ruleAction').addEventListener('change', () => {
+      $('#ruleReply').placeholder = $('#ruleAction').value === 'private_reply'
+        ? '私訊內容，可放置桌布下載連結或活動說明'
+        : '公開回覆內容，可放置桌布下載連結或活動說明';
+    });
+  }
+
+  function refreshCommunity() {
+    if (!COMMUNITY_API_BASE) return;
+    loadCommunityRecords().catch(err => showToast(err.message, 'error'));
+    loadCommunityRules().catch(err => showToast(err.message, 'error'));
+    loadCommunityPages().catch(err => showToast(err.message, 'error'));
+    loadCommunityEvents().catch(err => showToast(err.message, 'error'));
+  }
+
+  async function loadCommunityPages() {
+    const { pages = [] } = await communityApi('/api/pages', { method: 'GET' });
+    $('#rulePage').innerHTML = '<option value="">選擇已連結粉專</option>' + pages.map(p =>
+      '<option value="' + escapeHtml(p.pageId) + '">' + escapeHtml(p.pageName) + '</option>'
+    ).join('');
+  }
+
+  async function loadCommunityEvents() {
+    const { events = [] } = await communityApi('/api/events', { method: 'GET' });
+    $('#automationLogList').innerHTML = events.length ? events.map(e =>
+      '<article class="community-entry"><div class="community-entry-head"><strong class="rule-state ' + (e.result === 'sent' ? 'enabled' : '') + '">' + (e.result === 'sent' ? '已送出' : e.result === 'failed' ? '送出失敗' : '處理中') + '</strong><span>' + escapeHtml(e.createdAt) + '</span></div><small>留言 ID：' + escapeHtml(e.commentId) + (e.errorMessage ? '<br>原因：' + escapeHtml(e.errorMessage) : '') + '</small></article>'
+    ).join('') : '<p class="empty-state">目前沒有自動回覆事件。</p>';
+  }
+
+  async function loadCommunityRecords() {
+    const { records = [] } = await communityApi('/api/records', { method: 'GET' });
+    $('#recordList').innerHTML = records.length ? records.map((r) =>
+      '<article class="community-entry"><div class="community-entry-head"><strong>' + escapeHtml(r.employee) + '</strong><span>' + escapeHtml(r.platform.toUpperCase()) + ' · ' + escapeHtml(r.statusLabel) + '</span></div>' +
+      '<p>' + escapeHtml(r.note) + '</p><small>' + escapeHtml(r.createdAtLabel) + (r.link ? ' · <a href="' + escapeHtml(r.link) + '" target="_blank" rel="noopener">查看連結</a>' : '') + '</small></article>'
+    ).join('') : '<p class="empty-state">目前沒有工作紀錄。</p>';
+  }
+
+  async function loadCommunityRules() {
+    const { rules = [] } = await communityApi('/api/rules', { method: 'GET' });
+    $('#ruleList').innerHTML = rules.length ? rules.map((r) =>
+      '<article class="community-entry"><div class="community-entry-head"><strong>' + escapeHtml(r.platform.toUpperCase()) + ' · ' + (r.action === 'private_reply' ? '私訊' : '公開回覆') + '</strong><span class="rule-state ' + (r.enabled ? 'enabled' : '') + '">' + (r.enabled ? '啟用中' : '停用') + '</span></div>' +
+      '<p>關鍵字：' + escapeHtml((r.keywords || []).join('、')) + '</p><small>' + escapeHtml(r.postUrl) + '</small><div class="community-entry-actions"><button class="btn btn-sm btn-outline" data-rule-action="' + (r.enabled ? 'disable' : 'enable') + '" data-id="' + escapeHtml(r.id) + '">' + (r.enabled ? '停用' : '啟用') + '</button><button class="btn btn-sm btn-outline btn-danger-outline" data-rule-action="delete" data-id="' + escapeHtml(r.id) + '">刪除</button></div></article>'
+    ).join('') : '<p class="empty-state">目前沒有回覆規則。</p>';
+    $$('[data-rule-action]').forEach((button) => button.addEventListener('click', async () => {
+      const action = button.dataset.ruleAction;
+      try {
+        await communityApi('/api/rules/' + encodeURIComponent(button.dataset.id), {
+          method: action === 'delete' ? 'DELETE' : 'PATCH',
+          body: action === 'delete' ? undefined : JSON.stringify({ enabled: action === 'enable' }),
+        });
+        await loadCommunityRules();
+      } catch (err) { showToast(err.message, 'error'); }
+    }));
   }
 
   function updatePlatformUI() {

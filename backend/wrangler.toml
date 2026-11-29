@@ -1,0 +1,13 @@
+name = "lottery-community-api"
+main = "worker.js"
+compatibility_date = "2026-11-29"
+
+[vars]
+ALLOWED_ORIGIN = "https://summercsii.github.io"
+GOOGLE_ALLOWED_DOMAINS = "cm-media.com.tw,csii.com.tw"
+META_GRAPH_VERSION = "v27.0"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lottery-community"
+database_id = "d7144ba8-8c0a-4a16-820c-d37be90ec6f0"
