@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>千享抽獎小幫手 - Facebook / Instagram 抽獎工具</title>
-  <meta name="description" content="免費 Facebook、Instagram 粉絲團留言抽獎工具，公平隨機抽出得獎者">
+  <title>千享社群萬用小幫手</title>
+  <meta name="description" content="千享社群萬用小幫手：抽獎、社群管理與團隊操作紀錄">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="apple-touch-icon" href="img/favicon.png">
-  <link rel="stylesheet" href="css/style.css?v=20261129a">
+  <link rel="stylesheet" href="css/style.css?v=20261129c">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script async defer crossorigin="anonymous" src="https://connect.facebook.net/zh_TW/sdk.js"></script>
 </head>
@@ -21,8 +21,8 @@
     <div class="login-card">
       <div class="login-logo">
         <img src="img/logo.webp" alt="千享國際企業" class="login-logo-img">
-        <h1>千享抽獎小幫手</h1>
-        <p>Facebook / Instagram 抽獎工具</p>
+        <h1>千享社群萬用小幫手</h1>
+        <p>抽獎、社群管理與團隊協作平台</p>
       </div>
       <div class="login-body">
         <p class="login-notice">此工具僅限公司成員使用，請使用公司 Google 帳號登入。</p>
@@ -40,10 +40,14 @@
     <div class="header-inner">
       <a href="#" class="logo">
         <img src="img/favicon.png" alt="千享" class="logo-icon" width="28" height="28">
-        <span>千享抽獎小幫手</span>
+        <span>千享社群萬用小幫手</span>
       </a>
       <nav class="nav-tabs">
-        <button class="nav-tab active" data-platform="facebook">
+        <button class="nav-tab active" id="navDashboard" data-view="dashboard">總覽</button>
+        <button class="nav-tab" id="navRaffle" data-view="raffle">抽獎工具</button>
+        <button class="nav-tab" id="navAudit" data-view="audit" hidden>操作紀錄</button>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <button class="nav-tab" data-platform="facebook">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
           Facebook
         </button>
@@ -68,8 +72,37 @@
     </div>
   </header>
 
+  <!-- Module dashboard -->
+  <main class="main dashboard-view" id="dashboardView">
+    <div class="container">
+      <section class="dashboard-welcome">
+        <div><span class="eyebrow">CIAN SIANG · SOCIAL WORKSPACE</span><h1>千享社群萬用小幫手</h1><p>把抽獎、社群互動與團隊協作集中在一個工作台。</p></div>
+        <div class="dashboard-user" id="dashboardUser"></div>
+      </section>
+      <section class="module-grid" aria-label="功能模組">
+        <button class="module-card module-card-raffle" data-open-view="raffle" type="button">
+          <span class="module-icon">🎉</span><span class="module-eyebrow">GIVEAWAY</span><strong>社群抽獎</strong><span>讀取 Facebook／Instagram 留言，設定資格條件並公平抽出得獎者。</span><span class="module-cta">進入抽獎工具</span>
+        </button>
+        <button class="module-card module-card-community" data-open-view="community" type="button">
+          <span class="module-icon">💬</span><span class="module-eyebrow">ENGAGEMENT</span><strong>社群管理</strong><span>設定指定貼文關鍵字回覆，管理粉專授權與自動化狀態。</span><span class="module-cta">進入社群管理</span>
+        </button>
+        <button class="module-card module-card-audit" data-open-view="audit" type="button">
+          <span class="module-icon">📋</span><span class="module-eyebrow">TEAM ACTIVITY</span><strong>團隊操作紀錄</strong><span>系統依實際操作自動留下紀錄，不再要求同仁手動填工作日誌。</span><span class="module-cta">查看我的紀錄</span>
+        </button>
+      </section>
+      <p class="dashboard-note"><span class="security-dot"></span>公司 Google 帳號登入；Facebook／Instagram 授權依功能模組分開管理。</p>
+    </div>
+  </main>
+
+  <main class="main audit-view" id="auditView" hidden>
+    <div class="container">
+      <div class="platform-title"><h1>團隊操作紀錄</h1><p id="auditDescription">系統自動記錄功能操作，無須手動填寫。</p></div>
+      <section class="card"><div class="card-header"><h2 id="auditHeading">我的操作紀錄</h2><button class="btn btn-sm btn-outline" id="btnRefreshAudit" type="button">重新整理</button></div><div class="card-body"><div id="auditList" class="community-list"><p class="empty-state">載入中…</p></div></div></section>
+    </div>
+  </main>
+
   <!-- Main Content -->
-  <main class="main">
+  <main class="main" id="raffleView" hidden>
     <div class="container">
 
       <!-- Platform Title -->
@@ -311,38 +344,32 @@
     <div class="container">
       <div class="platform-title">
         <h1>社群管理</h1>
-        <p>共用同仁工作紀錄，並管理指定貼文的關鍵字自動回覆規則。</p>
+        <p>獨立管理社群授權、指定貼文自動回覆與團隊操作歷程。</p>
       </div>
       <div class="community-status" id="communityStatus" role="status">
         <strong>社群管理後端尚未連線</strong>
         <span>完成 Worker 與資料庫部署後，紀錄才會供公司同仁共用；自動回覆目前不會送出。</span>
       </div>
       <section class="card community-connect-card">
-        <div class="card-header"><h2>連結 Meta 粉專</h2></div>
+        <div class="card-header"><h2>社群管理授權</h2></div>
         <div class="card-body community-connect-row">
-          <p>先回到 Facebook 抽獎頁完成登入並選取粉專，再到此處安全連結。Page Token 只會送至後端加密保存。</p>
-          <button class="btn btn-secondary" id="btnConnectPage" type="button">連結目前選取的粉專</button>
+          <p>此授權與抽獎讀取權限分開管理，只要求社群管理所需權限。Page Token 會送至後端加密保存。</p>
+          <button class="btn btn-secondary" id="btnCommunityAuth" type="button">授權社群管理</button>
+          <div class="community-page-connect" id="communityPageConnect" hidden>
+            <label for="communityPageSelect">選擇要連結的粉絲專頁</label>
+            <select id="communityPageSelect" class="input"><option value="">請先完成社群管理授權</option></select>
+            <button class="btn btn-primary" id="btnConnectPage" type="button">加密連結並啟用通知</button>
+          </div>
           <span id="connectedPageStatus" class="hint"></span>
         </div>
       </section>
       <div class="community-grid">
         <section class="card">
-          <div class="card-header"><h2>同仁工作紀錄</h2></div>
+          <div class="card-header"><h2>系統操作歷程</h2></div>
           <div class="card-body">
-            <form id="recordForm" class="community-form">
-              <div class="form-row">
-                <div class="form-group"><label for="recordEmployee">登入同仁</label><input id="recordEmployee" class="input" placeholder="登入後自動帶入" maxlength="120" readonly></div>
-                <div class="form-group"><label for="recordType">工作類型</label><select id="recordType" class="input"><option value="post">貼文處理</option><option value="reply">留言／私訊回覆</option><option value="campaign">活動／抽獎</option><option value="other">其他</option></select></div>
-              </div>
-              <div class="form-row">
-                <div class="form-group"><label for="recordPlatform">平台</label><select id="recordPlatform" class="input"><option value="facebook">Facebook</option><option value="instagram">Instagram</option></select></div>
-                <div class="form-group"><label for="recordStatus">狀態</label><select id="recordStatus" class="input"><option value="done">已完成</option><option value="in_progress">處理中</option><option value="blocked">待協助</option></select></div>
-              </div>
-              <div class="form-group"><label for="recordLink">貼文／案件連結（選填）</label><input id="recordLink" type="url" class="input" placeholder="https://..."></div>
-              <div class="form-group"><label for="recordNote">處理內容</label><textarea id="recordNote" class="input textarea" rows="3" maxlength="2000" required placeholder="記錄處理事項、結果或交接內容"></textarea></div>
-              <button class="btn btn-primary" type="submit" id="btnSaveRecord">新增紀錄</button>
-            </form>
-            <div class="community-list-wrap"><h3>最近紀錄</h3><div id="recordList" class="community-list"><p class="empty-state">後端連線後會顯示團隊紀錄。</p></div></div>
+            <p class="audit-explainer">抓取留言、抽獎、匯出、連結粉專、建立或修改自動回覆規則等操作，由系統自動記錄人員、時間與模組。</p>
+            <div class="community-list-wrap"><h3>最近操作</h3><div id="communityAuditList" class="community-list"><p class="empty-state">操作後會自動產生紀錄。</p></div></div>
+            <a class="btn btn-outline" href="#" data-open-view="audit">開啟完整操作紀錄</a>
           </div>
         </section>
         <section class="card">
@@ -460,10 +487,10 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <footer class="footer">
-    <p>&copy; 2026 千享抽獎小幫手 — 自產自銷工具</p>
+    <p>&copy; 2026 千享社群萬用小幫手</p>
   </footer>
 
-  <script src="js/community-config.js?v=20261129b"></script>
-  <script src="js/app.js?v=20261129b"></script>
+  <script src="js/community-config.js?v=20261129c"></script>
+  <script src="js/app.js?v=20261129c"></script>
 </body>
 </html>

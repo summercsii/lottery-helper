@@ -1,5 +1,5 @@
 /* ============================================
-   千享抽獎小幫手 — Main Application
+   千享社群萬用小幫手 — Main Application
    ============================================ */
 
 (function () {
@@ -25,6 +25,10 @@
     prizes: [{ name: '獎品 1', count: 1 }],
     user: null,
     googleCredential: '',
+    fbPages: [],
+    communityFbPages: [],
+    isAdmin: false,
+    currentView: 'dashboard',
   };
   let googleIdentityInitialized = false;
 
@@ -141,6 +145,7 @@
     } catch (e) {}
 
     onLoginSuccess(user);
+    logActivity('login', { platform: 'google' }, 'system');
   }
 
   function isDomainAllowed(email) {
@@ -165,6 +170,10 @@
     } else {
       $('#userAvatar').style.display = 'none';
     }
+    const dashboardUser = $('#dashboardUser');
+    if (dashboardUser) dashboardUser.textContent = user.name;
+    showView('dashboard');
+    refreshSessionProfile();
   }
 
   function showLoginError(msg) {
@@ -174,7 +183,10 @@
   }
 
   function bindLogout() {
-    $('#btnLogout').addEventListener('click', () => {
+    $('#btnLogout').addEventListener('click', async () => {
+      try {
+        await communityApi('/api/audit', { method: 'POST', body: JSON.stringify({ module: 'system', action: 'logout' }) });
+      } catch (_) {}
       try { sessionStorage.removeItem('lottery_user'); } catch (e) {}
       try { sessionStorage.removeItem('lottery_google_credential'); } catch (e) {}
       state.googleCredential = '';
@@ -230,13 +242,16 @@
       if (accessToken) {
         history.replaceState(null, '', window.location.pathname + window.location.search);
         sessionStorage.setItem('fb_access_token', accessToken);
-        waitForLogin(function () { onFbTokenObtained(accessToken); });
+        const purpose = sessionStorage.getItem('fb_auth_purpose') || 'raffle';
+        sessionStorage.setItem('fb_access_token_' + purpose, accessToken);
+        waitForLogin(function () { onFbTokenObtained(accessToken, purpose); });
       }
     } else {
-      const saved = sessionStorage.getItem('fb_access_token');
+      const purpose = sessionStorage.getItem('fb_auth_purpose') || 'raffle';
+      const saved = sessionStorage.getItem('fb_access_token_' + purpose) || sessionStorage.getItem('fb_access_token');
       console.log('[FB] No hash token, saved token:', saved ? 'exists (length ' + saved.length + ')' : 'none');
       if (saved) {
-        waitForLogin(function () { onFbTokenObtained(saved); });
+        waitForLogin(function () { onFbTokenObtained(saved, purpose); });
       }
     }
   }
@@ -256,12 +271,16 @@
     observer.observe(overlay, { attributes: true, attributeFilter: ['class'] });
   }
 
-  function getFbAuthUrl(reauth) {
+  function getFbAuthUrl(purpose, reauth) {
+    const scopes = purpose === 'community'
+      ? 'pages_show_list,pages_manage_metadata'
+      : 'pages_show_list,pages_read_engagement,pages_read_user_content,instagram_basic,instagram_manage_comments';
     const redirectUri = encodeURIComponent(window.location.origin + window.location.pathname);
+    sessionStorage.setItem('fb_auth_purpose', purpose);
     return 'https://www.facebook.com/v21.0/dialog/oauth?' +
       'client_id=' + FB_APP_ID +
       '&redirect_uri=' + redirectUri +
-      '&scope=pages_show_list,pages_read_engagement,pages_read_user_content,pages_manage_metadata,instagram_basic,instagram_manage_comments' +
+      '&scope=' + encodeURIComponent(scopes) +
       '&response_type=token' +
       (reauth ? '&auth_type=rerequest' : '');
   }
@@ -270,29 +289,21 @@
     const btn = $('#btnFbLogin');
     if (!btn) return;
     btn.addEventListener('click', () => {
-      window.location.href = getFbAuthUrl(false);
+      window.location.href = getFbAuthUrl('raffle', false);
     });
 
     const reauthBtn = $('#btnReauth');
-    if (!reauthBtn) return;
-    reauthBtn.addEventListener('click', async () => {
-      const token = sessionStorage.getItem('fb_access_token') || $('#accessToken').value.trim();
+    if (reauthBtn) reauthBtn.addEventListener('click', () => {
+      sessionStorage.removeItem('fb_access_token_raffle');
       sessionStorage.removeItem('fb_access_token');
       $('#accessToken').value = '';
-      const picker = $('#fbPagePicker');
-      if (picker) picker.remove();
-      const postPicker = $('#fbPostPicker');
-      if (postPicker) postPicker.remove();
-      const igPicker = $('#igPostPicker');
-      if (igPicker) igPicker.remove();
       state.fbPages = [];
-      state.igAccountId = null;
-      if (token) {
-        try {
-          await fetch('https://graph.facebook.com/v21.0/me/permissions?access_token=' + token, { method: 'DELETE' });
-        } catch (e) { /* ignore */ }
-      }
-      window.location.href = getFbAuthUrl(false);
+      window.location.href = getFbAuthUrl('raffle', true);
+    });
+
+    const communityAuthBtn = $('#btnCommunityAuth');
+    if (communityAuthBtn) communityAuthBtn.addEventListener('click', () => {
+      window.location.href = getFbAuthUrl('community', true);
     });
   }
 
@@ -343,7 +354,8 @@
     }
   }
 
-  async function onFbTokenObtained(accessToken) {
+  async function onFbTokenObtained(accessToken, purpose) {
+    purpose = purpose || 'raffle';
     const statusEl = $('#fbStatus');
     console.log('[FB] onFbTokenObtained called, token length:', accessToken ? accessToken.length : 0);
 
@@ -354,8 +366,10 @@
       if (me && !me.error && statusEl) {
         statusEl.textContent = '✓ 已登入：' + (me.name || 'Facebook');
         statusEl.classList.add('fb-connected');
-        const reauthBtn = $('#btnReauth');
-        if (reauthBtn) reauthBtn.classList.remove('hidden');
+        if (purpose === 'raffle') {
+          const reauthBtn = $('#btnReauth');
+          if (reauthBtn) reauthBtn.classList.remove('hidden');
+        }
       } else if (me && me.error) {
         console.error('[FB] /me error:', me.error.message);
         if (statusEl) {
@@ -379,27 +393,48 @@
       const acctData = await acctResp.json();
       console.log('[FB] /me/accounts response:', JSON.stringify(acctData).substring(0, 500));
       if (acctData.data && acctData.data.length > 0) {
-        state.fbPages = acctData.data;
-        showPagePicker(acctData.data);
+        acceptFacebookPages(acctData.data, purpose);
       } else {
         console.log('[FB] /me/accounts empty, trying debug_token for granular_scopes...');
         const pages = await getBusinessPages(accessToken);
         if (pages.length > 0) {
-          state.fbPages = pages;
-          showPagePicker(pages);
+          acceptFacebookPages(pages, purpose);
         } else if (acctData.error) {
-          $('#accessToken').value = accessToken;
+          if (purpose === 'raffle') $('#accessToken').value = accessToken;
           showToast('取得粉專列表失敗：' + acctData.error.message, 'error');
         } else {
-          $('#accessToken').value = accessToken;
+          if (purpose === 'raffle') $('#accessToken').value = accessToken;
           showToast('已取得 User Token（無管理粉專權限，部分功能可能受限）。', 'info');
         }
       }
     } catch (e) {
       console.error('[FB] /me/accounts fetch error:', e);
-      $('#accessToken').value = accessToken;
+      if (purpose === 'raffle') $('#accessToken').value = accessToken;
       showToast('已取得 Access Token，但無法取得粉專列表。', 'info');
     }
+  }
+
+  function acceptFacebookPages(pages, purpose) {
+    if (purpose === 'community') {
+      state.communityFbPages = pages;
+      renderCommunityPageOptions(pages);
+      showView('community');
+      showToast('社群管理授權完成，請選擇要連結的粉專。', 'success');
+      return;
+    }
+    state.fbPages = pages;
+    showPagePicker(pages);
+    showView('raffle');
+  }
+
+  function renderCommunityPageOptions(pages) {
+    const select = $('#communityPageSelect');
+    const wrap = $('#communityPageConnect');
+    if (!select || !wrap) return;
+    select.innerHTML = '<option value="">選擇粉絲專頁</option>' + pages.map((page, index) =>
+      '<option value="' + index + '">' + escapeHtml(page.name) + '</option>'
+    ).join('');
+    wrap.hidden = pages.length === 0;
   }
 
   function getPagePicUrl(page) {
@@ -846,21 +881,57 @@
   function bindPlatformTabs() {
     $$('[data-platform].nav-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
-        $('#communityView').hidden = true;
-        document.querySelector('.main').hidden = false;
-        $$('.nav-tab').forEach((t) => t.classList.remove('active'));
+        showView('raffle');
+        $$('[data-platform].nav-tab').forEach((t) => t.classList.remove('active'));
         tab.classList.add('active');
         state.platform = tab.dataset.platform;
         updatePlatformUI();
       });
     });
-    $('#navCommunity').addEventListener('click', () => {
-      $$('.nav-tab').forEach((t) => t.classList.remove('active'));
-      $('#navCommunity').classList.add('active');
-      document.querySelector('.main').hidden = true;
-      $('#communityView').hidden = false;
-      refreshCommunity();
-    });
+    $('#navDashboard').addEventListener('click', () => showView('dashboard'));
+    $('#navRaffle').addEventListener('click', () => showView('raffle'));
+    $('#navCommunity').addEventListener('click', () => { showView('community'); refreshCommunity(); });
+    $('#navAudit').addEventListener('click', () => { showView('audit'); loadAuditLog().catch(err => showToast(err.message, 'error')); });
+    $$('[data-open-view]').forEach((button) => button.addEventListener('click', (event) => {
+      event.preventDefault();
+      const view = button.dataset.openView;
+      showView(view);
+      if (view === 'community') refreshCommunity();
+      if (view === 'audit') loadAuditLog().catch(err => showToast(err.message, 'error'));
+    }));
+    $('#btnRefreshAudit').addEventListener('click', () => loadAuditLog().catch(err => showToast(err.message, 'error')));
+  }
+
+  function showView(view) {
+    const views = { dashboard: '#dashboardView', raffle: '#raffleView', community: '#communityView', audit: '#auditView' };
+    Object.entries(views).forEach(([name, selector]) => { $(selector).hidden = name !== view; });
+    state.currentView = view;
+    $$('[data-view].nav-tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.view === view));
+    $$('[data-platform].nav-tab').forEach((tab) => { tab.hidden = view !== 'raffle'; });
+    const divider = $('.nav-divider');
+    if (divider) divider.hidden = view !== 'raffle';
+    $('#navAudit').hidden = false;
+    if (view === 'raffle') {
+      const active = document.querySelector('[data-platform="' + state.platform + '"]');
+      if (active) active.classList.add('active');
+    }
+    if (view === 'audit') loadAuditLog().catch(err => showToast(err.message, 'error'));
+  }
+
+  async function refreshSessionProfile() {
+    if (!COMMUNITY_API_BASE || !state.googleCredential) return;
+    try {
+      const profile = await communityApi('/api/me', { method: 'GET' });
+      state.isAdmin = !!profile.isAdmin;
+      $('#auditHeading').textContent = state.isAdmin ? '全員操作紀錄' : '我的操作紀錄';
+      $('#auditDescription').textContent = state.isAdmin
+        ? '管理員可檢視公司同仁的模組操作歷程。'
+        : '此處僅顯示你自己的操作歷程。';
+      const dashboardUser = $('#dashboardUser');
+      if (dashboardUser) dashboardUser.textContent = state.user.name + (state.isAdmin ? ' · 管理員' : '');
+    } catch (err) {
+      console.warn('[Audit] 無法取得使用者角色：', err.message);
+    }
   }
 
   // ---- Community workspace ----
@@ -885,7 +956,7 @@
     if (COMMUNITY_API_BASE) {
       status.classList.add('is-configured');
       status.querySelector('strong').textContent = '正在連線社群管理後端';
-      statusText.textContent = '同仁紀錄與回覆規則將存放於公司資料庫。';
+      statusText.textContent = '操作歷程會自動寫入公司資料庫，並依管理員角色控管可見範圍。';
       communityApi('/api/health', { method: 'GET' }).then(() => {
         status.querySelector('strong').textContent = '社群管理後端已連線';
         status.classList.add('is-online');
@@ -894,13 +965,16 @@
         statusText.textContent = err.message;
       });
     }
-    $('#recordEmployee').value = state.user ? state.user.name : '';
     $('#btnConnectPage').addEventListener('click', async () => {
-      const pageSelect = $('#fbPageSelect');
-      const selectedPage = pageSelect && state.fbPages && state.fbPages[Number(pageSelect.dataset.index || 0)];
-      const pageToken = $('#accessToken').value;
+      if ($('#communityPageSelect').value === '') {
+        showToast('請先選擇粉絲專頁。', 'warning');
+        return;
+      }
+      const selectedIndex = Number($('#communityPageSelect').value);
+      const selectedPage = state.communityFbPages[selectedIndex];
+      const pageToken = selectedPage && selectedPage.access_token;
       if (!selectedPage || !pageToken) {
-        showToast('請先回 Facebook 抽獎頁登入並選擇粉專。', 'warning');
+        showToast('請先完成社群管理授權並選擇粉專。', 'warning');
         return;
       }
       try {
@@ -914,20 +988,6 @@
         await loadCommunityPages();
         showToast('粉專已安全連結至社群管理。', 'success');
       } catch (err) { showToast(err.message, 'error'); }
-    });
-    $('#recordForm').addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const button = $('#btnSaveRecord'); button.disabled = true;
-      try {
-        await communityApi('/api/records', { method: 'POST', body: JSON.stringify({
-          employee: $('#recordEmployee').value.trim(), type: $('#recordType').value,
-          platform: $('#recordPlatform').value, status: $('#recordStatus').value,
-          link: $('#recordLink').value.trim(), note: $('#recordNote').value.trim(),
-        }) });
-        $('#recordNote').value = ''; $('#recordLink').value = '';
-        await loadCommunityRecords(); showToast('工作紀錄已新增。', 'success');
-      } catch (err) { showToast(err.message, 'error'); }
-      finally { button.disabled = false; }
     });
     $('#ruleForm').addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -952,7 +1012,7 @@
 
   function refreshCommunity() {
     if (!COMMUNITY_API_BASE) return;
-    loadCommunityRecords().catch(err => showToast(err.message, 'error'));
+    loadCommunityAudit().catch(err => showToast(err.message, 'error'));
     loadCommunityRules().catch(err => showToast(err.message, 'error'));
     loadCommunityPages().catch(err => showToast(err.message, 'error'));
     loadCommunityEvents().catch(err => showToast(err.message, 'error'));
@@ -972,12 +1032,42 @@
     ).join('') : '<p class="empty-state">目前沒有自動回覆事件。</p>';
   }
 
-  async function loadCommunityRecords() {
-    const { records = [] } = await communityApi('/api/records', { method: 'GET' });
-    $('#recordList').innerHTML = records.length ? records.map((r) =>
-      '<article class="community-entry"><div class="community-entry-head"><strong>' + escapeHtml(r.employee) + '</strong><span>' + escapeHtml(r.platform.toUpperCase()) + ' · ' + escapeHtml(r.statusLabel) + '</span></div>' +
-      '<p>' + escapeHtml(r.note) + '</p><small>' + escapeHtml(r.createdAtLabel) + (r.link ? ' · <a href="' + escapeHtml(r.link) + '" target="_blank" rel="noopener">查看連結</a>' : '') + '</small></article>'
-    ).join('') : '<p class="empty-state">目前沒有工作紀錄。</p>';
+  async function loadAuditLog() {
+    if (!COMMUNITY_API_BASE) return;
+    const { logs = [], isAdmin = false } = await communityApi('/api/audit', { method: 'GET' });
+    state.isAdmin = isAdmin;
+    const label = (entry) => ({
+      comments_fetched: '抓取留言', reactions_fetched: '抓取心情', draw_completed: '完成抽獎',
+      csv_exported: '匯出 CSV', image_exported: '匯出抽獎圖片', manual_list_imported: '匯入參與名單',
+      page_connected: '連結粉專', rule_created: '建立自動回覆規則', rule_enabled: '啟用自動回覆規則',
+      rule_disabled: '停用自動回覆規則', rule_deleted: '刪除自動回覆規則', auto_reply_sent: '自動回覆已送出',
+      auto_reply_failed: '自動回覆失敗',
+    })[entry.action] || entry.action;
+    const render = (items) => items.length ? items.map(entry => {
+      let details = entry.details || {};
+      const detailText = [details.platform, details.participantCount ? details.participantCount + ' 位參與者' : '', details.winnerCount ? details.winnerCount + ' 位得獎者' : '', details.pageName || ''].filter(Boolean).join(' · ');
+      return '<article class="community-entry audit-entry"><div class="community-entry-head"><strong>' + escapeHtml(entry.name || entry.email || '系統') + '</strong><span>' + escapeHtml(label(entry)) + '</span></div>' +
+        '<small>' + escapeHtml(entry.createdAt) + ' · ' + escapeHtml(entry.module) + (detailText ? ' · ' + escapeHtml(detailText) : '') + '</small></article>';
+    }).join('') : '<p class="empty-state">目前還沒有操作紀錄。</p>';
+    const auditList = $('#auditList');
+    const communityList = $('#communityAuditList');
+    if (auditList) auditList.innerHTML = render(logs);
+    if (communityList) communityList.innerHTML = render(logs.slice(0, 8));
+    $('#auditHeading').textContent = isAdmin ? '全員操作紀錄' : '我的操作紀錄';
+    $('#auditDescription').textContent = isAdmin ? '管理員可檢視公司同仁的模組操作歷程。' : '此處僅顯示你自己的操作歷程。';
+  }
+
+  function loadCommunityAudit() {
+    return loadAuditLog();
+  }
+
+  function logActivity(action, details = {}, module = 'raffle') {
+    if (!COMMUNITY_API_BASE || !state.googleCredential) return;
+    communityApi('/api/audit', { method: 'POST', body: JSON.stringify({ module, action, details }) })
+      .then(() => {
+        if (state.currentView === 'audit' || state.currentView === 'community') loadAuditLog().catch(() => {});
+      })
+      .catch((err) => console.warn('[Audit] 操作紀錄寫入失敗：', err.message));
   }
 
   async function loadCommunityRules() {
@@ -1209,6 +1299,7 @@
 
         applyFilters();
         renderParticipants();
+        logActivity('comments_fetched', { platform: 'instagram', participantCount: allComments.length, postId: igMediaId });
         showToast(`成功抓取 ${allComments.length} 筆 IG 留言！`, 'success');
 
       } else {
@@ -1276,6 +1367,7 @@
 
         applyFilters();
         renderParticipants();
+        logActivity('comments_fetched', { platform: 'facebook', participantCount: allComments.length, postId });
         showToast(`成功抓取 ${allComments.length} 筆留言！`, 'success');
       }
     } catch (err) {
@@ -1347,6 +1439,7 @@
 
       applyFilters();
       renderParticipants();
+      logActivity('reactions_fetched', { platform: 'facebook', participantCount: allReactions.length, postId });
       showToast(`成功抓取 ${allReactions.length} 筆心情！`, 'success');
     } catch (err) {
       showToast(`抓取失敗：${err.message}`, 'error');
@@ -1379,6 +1472,7 @@
 
     applyFilters();
     renderParticipants();
+    logActivity('manual_list_imported', { participantCount: state.participants.length, platform: state.platform });
     showToast(`成功匯入 ${state.participants.length} 筆資料！`, 'success');
   }
 
@@ -1674,6 +1768,7 @@
 
     drawPool = [...state.filtered];
     allWinners = [];
+    state._drawAuditLogged = false;
     currentPrizeIndex = 0;
     currentWinnerIndex = 0;
     state.winners = [];
@@ -1778,6 +1873,10 @@
     clearInterval(slotInterval);
     $('#drawStage').hidden = true;
     $('#drawResults').hidden = false;
+    if (!state._drawAuditLogged && allWinners.length > 0) {
+      state._drawAuditLogged = true;
+      logActivity('draw_completed', { platform: state.platform, winnerCount: allWinners.length, participantCount: state.filtered.length });
+    }
 
     const activityName = $('#activityName').value.trim() || '抽獎結果';
     $('#resultsActivityName').textContent = activityName;
@@ -1846,6 +1945,7 @@
 
     const activityName = $('#activityName').value.trim() || '抽獎結果';
     downloadFile(header + rows, `${activityName}.csv`, 'text/csv;charset=utf-8');
+    logActivity('csv_exported', { platform: state.platform, winnerCount: allWinners.length });
     showToast('CSV 已匯出', 'success');
   }
 
@@ -1893,7 +1993,7 @@
     ctx.fillText(`🎉 ${activityName}`, canvas.width / 2, 36);
     ctx.font = '13px "Noto Sans TC", sans-serif';
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.fillText(`千享抽獎小幫手 — ${new Date().toLocaleDateString('zh-TW')}`, canvas.width / 2, 60);
+    ctx.fillText(`千享社群萬用小幫手 — ${new Date().toLocaleDateString('zh-TW')}`, canvas.width / 2, 60);
 
     // Winners
     ctx.textAlign = 'left';
@@ -1935,6 +2035,7 @@
       a.download = `${activityName}.png`;
       a.click();
       URL.revokeObjectURL(url);
+      logActivity('image_exported', { platform: state.platform, winnerCount: allWinners.length });
     });
 
     showToast('圖片已匯出', 'success');

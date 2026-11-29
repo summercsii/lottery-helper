@@ -6,6 +6,7 @@ compatibility_date = "2026-11-29"
 ALLOWED_ORIGIN = "https://summercsii.github.io"
 GOOGLE_ALLOWED_DOMAINS = "cm-media.com.tw,csii.com.tw"
 META_GRAPH_VERSION = "v27.0"
+ADMIN_EMAILS = "summer@csii.com.tw,contact@cm-media.com.tw,amo@cm-media.com.tw"
 
 [[d1_databases]]
 binding = "DB"

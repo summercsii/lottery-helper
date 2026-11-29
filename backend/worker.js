@@ -32,7 +32,15 @@ async function authenticate(request, env) {
   if (!allowedAud || claims.aud !== allowedAud || claims.email_verified !== 'true' || !domains.includes(domain)) {
     throw new Error('此公司帳號沒有社群管理權限');
   }
-  return { email, name: claims.name || email.split('@')[0] };
+  const admins = (env.ADMIN_EMAILS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  return { email, name: claims.name || email.split('@')[0], isAdmin: admins.includes(email) };
+}
+
+async function writeAudit(env, actor, module, action, targetType = '', targetId = '', details = {}) {
+  const id = crypto.randomUUID();
+  await env.DB.prepare('INSERT INTO audit_logs(id,actor_email,actor_name,module,action,target_type,target_id,details_json) VALUES(?,?,?,?,?,?,?,?)')
+    .bind(id, actor.email, String(actor.name || actor.email).slice(0, 120), module, action, String(targetType).slice(0, 80), String(targetId).slice(0, 200), JSON.stringify(details).slice(0, 1500)).run();
+  return id;
 }
 
 async function encryptToken(token, env) {
@@ -115,8 +123,14 @@ async function processMetaEvent(event, env) {
           }
           await graph(endpoint, token, env, { message: rule.reply_text });
           await env.DB.prepare("UPDATE webhook_events SET result='sent' WHERE event_key=?").bind(key).run();
+          try {
+            await writeAudit(env, { email: 'system', name: '自動回覆系統' }, 'system', 'auto_reply_sent', rule.platform, commentId, { ruleId: rule.id, pageId });
+          } catch (auditError) { console.error('自動回覆已送出，但操作紀錄寫入失敗', auditError); }
         } catch (err) {
           await env.DB.prepare("UPDATE webhook_events SET result='failed',error_message=? WHERE event_key=?").bind(String(err.message).slice(0, 500), key).run();
+          try {
+            await writeAudit(env, { email: 'system', name: '自動回覆系統' }, 'system', 'auto_reply_failed', rule.platform, commentId, { ruleId: rule.id, pageId, error: String(err.message).slice(0, 200) });
+          } catch (auditError) { console.error('自動回覆失敗紀錄寫入失敗', auditError); }
         }
         break;
       }
@@ -148,17 +162,28 @@ export default {
 
     try {
       if (url.pathname === '/api/health' && request.method === 'GET') return reply(request, env, { ok: true });
-      if (url.pathname === '/api/records' && request.method === 'GET') {
-        const result = await env.DB.prepare("SELECT id,employee_name AS employee,record_type AS type,platform,status,link,note,created_at AS createdAt FROM work_records ORDER BY created_at DESC LIMIT 100").all();
-        const records = (result.results || []).map(r => ({ ...r, statusLabel: ({ done: '已完成', in_progress: '處理中', blocked: '待協助' })[r.status], createdAtLabel: r.createdAt }));
-        return reply(request, env, { records });
+      if (url.pathname === '/api/me' && request.method === 'GET') return reply(request, env, { email: user.email, name: user.name, isAdmin: user.isAdmin });
+      if (url.pathname === '/api/audit' && request.method === 'GET') {
+        const query = user.isAdmin
+          ? await env.DB.prepare('SELECT id,actor_email AS email,actor_name AS name,module,action,target_type AS targetType,target_id AS targetId,details_json AS details,created_at AS createdAt FROM audit_logs ORDER BY created_at DESC LIMIT 300').all()
+          : await env.DB.prepare('SELECT id,actor_email AS email,actor_name AS name,module,action,target_type AS targetType,target_id AS targetId,details_json AS details,created_at AS createdAt FROM audit_logs WHERE actor_email=? ORDER BY created_at DESC LIMIT 100').bind(user.email).all();
+        const logs = (query.results || []).map(row => {
+          let details = {};
+          try { details = JSON.parse(row.details || '{}'); } catch (_) {}
+          return { ...row, details };
+        });
+        return reply(request, env, { logs, isAdmin: user.isAdmin });
       }
-      if (url.pathname === '/api/records' && request.method === 'POST') {
+      if (url.pathname === '/api/audit' && request.method === 'POST') {
         const data = await request.json();
-        if (!['facebook','instagram'].includes(data.platform) || !['done','in_progress','blocked'].includes(data.status) || !String(data.note || '').trim()) return reply(request, env, { error: '請確認平台、狀態和處理內容' }, 400);
-        if (data.link && !/^https:\/\//i.test(data.link)) return reply(request, env, { error: '連結必須使用 HTTPS' }, 400);
-        const id = crypto.randomUUID();
-        await env.DB.prepare('INSERT INTO work_records(id,employee_email,employee_name,record_type,platform,status,link,note) VALUES(?,?,?,?,?,?,?,?)').bind(id, user.email, user.name.slice(0,120), String(data.type || 'other'), data.platform, data.status, String(data.link || '').slice(0,500), String(data.note).slice(0,2000)).run();
+        const raffleActions = new Set(['comments_fetched','reactions_fetched','draw_completed','csv_exported','image_exported','manual_list_imported']);
+        const systemActions = new Set(['login','logout']);
+        if (!((data.module === 'raffle' && raffleActions.has(data.action)) || (data.module === 'system' && systemActions.has(data.action)))) return reply(request, env, { error: '不支援的操作紀錄類型' }, 400);
+        const safeDetails = {};
+        for (const key of ['platform','participantCount','winnerCount','postId']) {
+          if (data.details && data.details[key] != null) safeDetails[key] = String(data.details[key]).slice(0, 200);
+        }
+        const id = await writeAudit(env, user, data.module, data.action, String(data.targetType || '').slice(0, 80), String(data.targetId || '').slice(0, 200), safeDetails);
         return reply(request, env, { id }, 201);
       }
       if (url.pathname === '/api/pages' && request.method === 'GET') {
@@ -196,6 +221,7 @@ export default {
           } catch (err) { igSubscribeMessage = err.message; }
         }
         await env.DB.prepare('UPDATE connected_pages SET fb_webhook_subscribed=?,ig_webhook_subscribed=?,updated_at=datetime(\'now\') WHERE page_id=?').bind(subscribed ? 1 : 0, igSubscribed ? 1 : 0, data.pageId).run();
+        await writeAudit(env, user, 'community', 'page_connected', 'page', data.pageId, { pageName: verified.name || String(data.pageName).slice(0, 120), fbSubscribed: subscribed, igLinked: !!igAccountId, igSubscribed });
         return reply(request, env, { ok: true, subscribed, subscribeMessage, igLinked: !!igAccountId, igSubscribed, igSubscribeMessage }, 201);
       }
       if (url.pathname === '/api/rules' && request.method === 'GET') {
@@ -210,16 +236,19 @@ export default {
         if (data.enabled && !(data.platform === 'facebook' ? page.fb_webhook_subscribed : page.ig_webhook_subscribed)) return reply(request, env, { error: '這個平台的留言 Webhook 尚未完成訂閱；請先確認 Meta 權限與 Webhook 設定，再連結粉專。' }, 400);
         const id = crypto.randomUUID();
         await env.DB.prepare('INSERT INTO automation_rules(id,created_by,page_id,platform,post_id,post_url,action,keywords_json,reply_text,enabled) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id, user.email, data.pageId, data.platform, String(data.postId).slice(0,200), data.postUrl.slice(0,500), data.action, JSON.stringify(data.keywords.slice(0,20).map(k => String(k).slice(0,80))), String(data.reply).slice(0,1000), data.enabled ? 1 : 0).run();
+        await writeAudit(env, user, 'community', 'rule_created', 'rule', id, { platform: data.platform, action: data.action, enabled: !!data.enabled, pageId: data.pageId });
         return reply(request, env, { id }, 201);
       }
       const ruleMatch = url.pathname.match(/^\/api\/rules\/([\w-]+)$/);
       if (ruleMatch && request.method === 'PATCH') {
         const { enabled } = await request.json();
         await env.DB.prepare("UPDATE automation_rules SET enabled=?,updated_at=datetime('now') WHERE id=?").bind(enabled ? 1 : 0, ruleMatch[1]).run();
+        await writeAudit(env, user, 'community', enabled ? 'rule_enabled' : 'rule_disabled', 'rule', ruleMatch[1]);
         return reply(request, env, { ok: true });
       }
       if (ruleMatch && request.method === 'DELETE') {
         await env.DB.prepare('DELETE FROM automation_rules WHERE id=?').bind(ruleMatch[1]).run();
+        await writeAudit(env, user, 'community', 'rule_deleted', 'rule', ruleMatch[1]);
         return reply(request, env, { ok: true });
       }
       return reply(request, env, { error: 'Not found' }, 404);
