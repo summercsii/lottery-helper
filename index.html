@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="apple-touch-icon" href="img/favicon.png">
-  <link rel="stylesheet" href="css/style.css?v=20261129c">
+  <link rel="stylesheet" href="css/style.css?v=20261129d">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script async defer crossorigin="anonymous" src="https://connect.facebook.net/zh_TW/sdk.js"></script>
 </head>
@@ -355,6 +355,7 @@
         <div class="card-body community-connect-row">
           <p>此授權與抽獎讀取權限分開管理，只要求社群管理所需權限。Page Token 會送至後端加密保存。</p>
           <button class="btn btn-secondary" id="btnCommunityAuth" type="button">授權社群管理</button>
+          <button class="btn btn-reauth hidden" id="btnCommunityReauth" type="button" title="重新選擇可供社群管理使用的粉絲專頁">重新授權</button>
           <div class="community-page-connect" id="communityPageConnect" hidden>
             <label for="communityPageSelect">選擇要連結的粉絲專頁</label>
             <select id="communityPageSelect" class="input"><option value="">請先完成社群管理授權</option></select>
@@ -491,6 +492,6 @@
   </footer>
 
   <script src="js/community-config.js?v=20261129c"></script>
-  <script src="js/app.js?v=20261129c"></script>
+  <script src="js/app.js?v=20261129d"></script>
 </body>
 </html>

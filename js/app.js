@@ -305,6 +305,19 @@
     if (communityAuthBtn) communityAuthBtn.addEventListener('click', () => {
       window.location.href = getFbAuthUrl('community', true);
     });
+
+    const communityReauthBtn = $('#btnCommunityReauth');
+    if (communityReauthBtn) communityReauthBtn.addEventListener('click', () => {
+      // Clear only the community token; raffle authorization stays intact.
+      sessionStorage.removeItem('fb_access_token_community');
+      state.communityFbPages = [];
+      const select = $('#communityPageSelect');
+      if (select) select.innerHTML = '<option value="">請重新授權並選擇粉絲專頁</option>';
+      const connectArea = $('#communityPageConnect');
+      if (connectArea) connectArea.hidden = true;
+      $('#connectedPageStatus').textContent = '';
+      window.location.href = getFbAuthUrl('community', true);
+    });
   }
 
   function bindPostUrlClear() {
@@ -418,6 +431,7 @@
     if (purpose === 'community') {
       state.communityFbPages = pages;
       renderCommunityPageOptions(pages);
+      $('#btnCommunityReauth').classList.remove('hidden');
       showView('community');
       showToast('社群管理授權完成，請選擇要連結的粉專。', 'success');
       return;
@@ -1020,6 +1034,8 @@
 
   async function loadCommunityPages() {
     const { pages = [] } = await communityApi('/api/pages', { method: 'GET' });
+    const reauthButton = $('#btnCommunityReauth');
+    if (reauthButton && pages.length > 0) reauthButton.classList.remove('hidden');
     $('#rulePage').innerHTML = '<option value="">選擇已連結粉專</option>' + pages.map(p =>
       '<option value="' + escapeHtml(p.pageId) + '">' + escapeHtml(p.pageName) + '</option>'
     ).join('');
