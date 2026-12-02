@@ -1590,29 +1590,79 @@
   function importManual() {
     const raw = $('#manualData').value.trim();
     if (!raw) {
-      showToast('請輸入或貼上留言資料', 'warning');
+      showToast('請貼上參加者名單或選擇 CSV／TXT 檔案', 'warning');
       return;
     }
 
-    const lines = raw.split('\n').filter((l) => l.trim());
-    state.participants = lines.map((line, i) => {
-      const parts = line.split(/[,，]/).map((s) => s.trim());
-      const name = parts[0] || `參加者 ${i + 1}`;
+    const lines = raw.replace(/^\uFEFF/, '').split(/\r?\n/).map(line => line.replace(/\\\s*$/, '').trim()).filter(Boolean);
+    const splitCells = (line) => {
+      if (line.includes('\t')) return line.split('\t').map(value => value.trim());
+      if (line.includes(',') || line.includes('，')) return line.split(/[,，]/).map(value => value.trim());
+      const idMatch = line.match(/^(\S+)\s+([0-9a-f]{8}-[0-9a-f-]{27,})\s+(.+)$/i);
+      if (idMatch) return [idMatch[1], idMatch[2], idMatch[3].trim()];
+      if (/^(兌換碼|兌換代碼|用戶識別|用戶識別碼|用戶ID|姓名|名稱|參加者)(\s|$)/i.test(line)) {
+        return line.split(/\s+/).map(value => value.trim());
+      }
+      if (/\s{2,}/.test(line)) return line.split(/\s{2,}/).map(value => value.trim());
+      return [line];
+    };
+    const rows = lines.map(splitCells);
+    const normalizeHeader = value => value.toLowerCase().replace(/[\s_\-]/g, '');
+    const aliases = {
+      code: ['兌換碼', '兌換代碼', '優惠碼', 'code', 'redeemcode'],
+      userId: ['用戶識別', '用戶識別碼', '用戶id', '使用者id', '識別碼', 'userid', 'useridentifier', 'uid'],
+      name: ['姓名', '名稱', '參加者', '得獎者', 'name', 'username'],
+    };
+    const header = rows[0] || [];
+    const headerIndexes = {};
+    Object.keys(aliases).forEach(key => {
+      headerIndexes[key] = header.findIndex(cell => aliases[key].includes(normalizeHeader(cell)));
+    });
+    const hasHeader = Object.values(headerIndexes).some(index => index >= 0);
+    const dataRows = hasHeader ? rows.slice(1) : rows;
+
+    state.participants = dataRows.map((parts, i) => {
+      let code = '';
+      let userIdentifier = '';
+      let name = '';
+      let comment = '';
+      if (hasHeader) {
+        code = headerIndexes.code >= 0 ? (parts[headerIndexes.code] || '') : '';
+        userIdentifier = headerIndexes.userId >= 0 ? (parts[headerIndexes.userId] || '') : '';
+        name = headerIndexes.name >= 0 ? (parts[headerIndexes.name] || '') : '';
+        comment = parts.filter((_, index) => !Object.values(headerIndexes).includes(index)).join(', ');
+      } else if (parts.length >= 3 && /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(parts[1])) {
+        [code, userIdentifier, name] = parts;
+        comment = parts.slice(3).join(', ');
+      } else {
+        name = parts[0] || '';
+        comment = parts.slice(1).join(', ');
+      }
+      name = name || code || userIdentifier || `參加者 ${i + 1}`;
+      const uniqueKey = userIdentifier || code || name;
       return {
-        id: 'manual_' + name.toLocaleLowerCase(),
+        id: 'manual_' + uniqueKey.toLocaleLowerCase(),
         name,
-        comment: parts.slice(1).join(', ') || '',
+        redemptionCode: code,
+        userIdentifier,
+        comment,
         time: '',
         hidden: false,
         source: 'manual',
       };
-    });
+    }).filter(person => person.name);
     state.manualParticipants = state.participants;
 
     applyFilters();
     renderParticipants();
     logActivity('manual_list_imported', { participantCount: state.participants.length, platform: 'manual' });
-    showToast(`成功匯入 ${state.participants.length} 筆資料！`, 'success');
+    if (!state.participants.length) {
+      showToast('沒有讀到有效的參加者資料，請確認表格包含姓名欄或每行一筆資料。', 'warning');
+    } else if (!state.filtered.length) {
+      showToast(`已匯入 ${state.participants.length} 筆，但目前篩選後為 0 筆，請檢查篩選條件。`, 'warning');
+    } else {
+      showToast(`成功匯入 ${state.participants.length} 筆參加者！`, 'success');
+    }
   }
 
   function extractPostId(url) {
@@ -1869,6 +1919,17 @@
       .join('');
 
     container.innerHTML = items;
+    if (state.raffleType === 'manual') {
+      container.querySelectorAll('.participant-item').forEach((row, index) => {
+        const participant = state.filtered[index];
+        const details = [participant.redemptionCode ? '兌換碼：' + participant.redemptionCode : '', participant.userIdentifier ? '用戶識別：' + participant.userIdentifier : ''].filter(Boolean).join(' · ');
+        if (!details) return;
+        const meta = document.createElement('small');
+        meta.className = 'p-meta';
+        meta.textContent = details;
+        row.querySelector('.p-name').insertAdjacentElement('afterend', meta);
+      });
+    }
     $('#btnDraw').disabled = totalFiltered === 0;
   }
 
@@ -1980,7 +2041,7 @@
     slotInner.style.transition = 'none';
 
     // Record winner
-    allWinners.push({ prize: prize.name, name: winner.name, comment: winner.comment, picture: winner.picture || '', commentImage: winner.commentImage || '' });
+    allWinners.push({ prize: prize.name, name: winner.name, redemptionCode: winner.redemptionCode || '', userIdentifier: winner.userIdentifier || '', comment: winner.comment, picture: winner.picture || '', commentImage: winner.commentImage || '' });
 
     // Remove from pool
     if ($('#filterRepeatWinner').checked) {
@@ -2039,12 +2100,15 @@
           ? `<img class="rw-avatar" src="${escapeHtml(w.picture)}" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=rw-avatar>' + '${escapeHtml(w.name.charAt(0))}' + '</div>'">`
           : `<div class="rw-avatar">${escapeHtml(w.name.charAt(0))}</div>`;
         const commentHtml = w.comment ? `<span class="rw-comment">${escapeHtml(w.comment)}</span>` : '';
+        const manualMeta = [w.redemptionCode ? '兌換碼：' + w.redemptionCode : '', w.userIdentifier ? '用戶識別：' + w.userIdentifier : ''].filter(Boolean).join(' · ');
+        const metaHtml = manualMeta ? `<small class="rw-meta">${escapeHtml(manualMeta)}</small>` : '';
         const imgHtml = w.commentImage ? `<img class="rw-comment-img" src="${escapeHtml(w.commentImage)}" referrerpolicy="no-referrer" title="留言附圖">` : '';
         html += `<div class="result-winner" style="animation-delay:${i * 0.1}s">
           <div class="rw-rank">${i + 1}</div>
           ${avatarHtml}
           <div class="rw-info">
             <span class="rw-name">${escapeHtml(w.name)}</span>
+            ${metaHtml}
             ${commentHtml}
           </div>
           ${imgHtml}
@@ -2080,9 +2144,10 @@
   function exportCSV() {
     if (allWinners.length === 0) return;
 
-    const header = '獎品,得獎者,留言內容\n';
+    const csvCell = value => '"' + String(value || '').replace(/"/g, '""') + '"';
+    const header = '獎品,得獎者,兌換碼,用戶識別,留言內容\n';
     const rows = allWinners
-      .map((w) => `"${w.prize}","${w.name}","${w.comment}"`)
+      .map((w) => [w.prize, w.name, w.redemptionCode, w.userIdentifier, w.comment].map(csvCell).join(','))
       .join('\n');
 
     const activityName = $('#activityName').value.trim() || '抽獎結果';

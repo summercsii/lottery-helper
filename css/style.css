@@ -577,6 +577,7 @@ input, textarea, select { font-family: inherit; }
 }
 img.p-avatar { background: none; }
 .participant-item .p-name { font-weight: 500; color: var(--text); min-width: 120px; flex-shrink: 0; }
+.participant-item .p-meta { color: var(--text-muted); font-size: .76rem; overflow-wrap: anywhere; }
 .participant-item .p-comment {
   color: var(--text-secondary);
   font-size: .82rem;
@@ -786,6 +787,7 @@ img.p-avatar { background: none; }
 img.rw-avatar { background: none; }
 .result-winner .rw-info { flex: 1; min-width: 0; }
 .result-winner .rw-name { font-weight: 600; font-size: 1rem; display: block; }
+.result-winner .rw-meta { display: block; margin-top: 2px; color: var(--text-muted); font-size: .76rem; overflow-wrap: anywhere; }
 .result-winner .rw-comment {
   display: block;
   color: var(--text-secondary);

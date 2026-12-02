@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="apple-touch-icon" href="img/favicon.png">
-  <link rel="stylesheet" href="css/style.css?v=20261202c">
+  <link rel="stylesheet" href="css/style.css?v=20261202e">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script async defer crossorigin="anonymous" src="https://connect.facebook.net/zh_TW/sdk.js"></script>
 </head>
@@ -174,7 +174,7 @@
               <div class="mode-content" id="modeManual">
                 <div class="form-group">
                   <label for="manualData">參加者名單</label>
-                  <textarea id="manualData" class="input textarea" rows="8" placeholder="每行一位參加者，可用逗號加入備註：&#10;王小明&#10;李小華, 部門：行銷&#10;張大偉, 報名編號 003"></textarea>
+                  <textarea id="manualData" class="input textarea" rows="8" placeholder="可貼上 Excel 表格（Tab 分隔）：兌換碼、用戶識別、姓名&#10;A-RN3V3　51339959-9b5b-49a2-9bf4-d1cd8a9765b4　黃O宏&#10;&#10;或每行一位姓名：&#10;王小明&#10;李小華"></textarea>
                 </div>
                 <div class="form-group">
                   <label>或上傳檔案</label>
@@ -186,9 +186,9 @@
                   </div>
                 </div>
                 <div class="btn-row">
-                  <button class="btn btn-primary" id="btnImport">
+                    <button class="btn btn-primary" id="btnImport" type="button">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/></svg>
-                    匯入參加者
+                    送出並載入名單
                   </button>
                 </div>
               </div>
@@ -226,6 +226,7 @@
                   <button class="btn btn-sm btn-outline btn-danger-outline" id="btnRemovePrize">- 減少獎項</button>
                   <button class="btn btn-sm btn-outline" id="btnBatchPrize">📋 批次輸入</button>
                 </div>
+                <small class="hint">獎項名稱與名額都可直接編輯；批次輸入套用後也會轉成可編輯欄位。</small>
                 <div id="batchPrizeArea" class="batch-prize-area" hidden>
                   <textarea id="batchPrizeInput" class="input textarea" rows="5" placeholder="每行一個獎項，格式：&#10;獎品名稱 x 數量&#10;&#10;範例：&#10;iPhone 16 x1&#10;AirPods x3&#10;超商禮券 x5"></textarea>
                   <div class="btn-row" style="margin-top: 6px">
@@ -487,6 +488,6 @@
   </footer>
 
   <script src="js/community-config.js?v=20261129c"></script>
-  <script src="js/app.js?v=20261202c"></script>
+  <script src="js/app.js?v=20261202e"></script>
 </body>
 </html>
