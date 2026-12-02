@@ -735,7 +735,13 @@ img.p-avatar { background: none; }
 .draw-results { text-align: center; }
 .draw-results-inline { padding: 24px; margin-top: 24px; text-align: left; scroll-margin-top: 80px; }
 .draw-results-inline .results-actions { justify-content: flex-start; }
-.animation-setting { margin: 0; padding: 10px 12px; background: #f8fafc; border: 1px solid var(--border); }
+.animation-setting { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 12px; background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; }
+.animation-setting input[type="checkbox"] { display: block; width: 18px; height: 18px; margin: 1px 0 0; flex: 0 0 18px; accent-color: var(--primary); cursor: pointer; }
+.animation-setting strong, .animation-setting small { display: block; }
+.animation-setting strong { color: var(--text); font-size: .875rem; }
+.animation-setting small { margin-top: 2px; color: var(--text-muted); font-size: .78rem; }
+.prize-row .input { min-width: 0; background: #fff; }
+.prize-row .input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
 .btn-finish-draw { display: block; margin: 12px auto 0; }
 .results-header { margin-bottom: 24px; }
 .results-header h2 { font-size: 1.5rem; }

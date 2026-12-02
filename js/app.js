@@ -1275,11 +1275,13 @@
   // ---- Prize Controls ----
   function bindPrizeControls() {
     $('#btnAddPrize').addEventListener('click', () => {
+      syncPrizesFromInputs();
       const idx = state.prizes.length;
       state.prizes.push({ name: `獎品 ${idx + 1}`, count: 1 });
       renderPrizes();
     });
     $('#btnRemovePrize').addEventListener('click', () => {
+      syncPrizesFromInputs();
       if (state.prizes.length > 1) {
         state.prizes.pop();
         renderPrizes();
@@ -1331,22 +1333,26 @@
       .map(
         (p, i) => `
       <div class="prize-row" data-index="${i}">
-        <input type="text" class="input prize-name" placeholder="獎品名稱" value="${escapeHtml(p.name)}">
-        <input type="number" class="input prize-count" min="1" value="${p.count}" title="中獎人數">
+        <input type="text" class="input prize-name" aria-label="第 ${i + 1} 個獎項名稱" placeholder="獎品名稱（可編輯）" value="${escapeHtml(p.name)}">
+        <input type="number" class="input prize-count" aria-label="第 ${i + 1} 個獎項名額" min="1" value="${p.count}" title="中獎人數">
         <span class="prize-count-label">名</span>
       </div>`
       )
       .join('');
 
-    container.querySelectorAll('.prize-row').forEach((row) => {
-      const idx = parseInt(row.dataset.index);
-      row.querySelector('.prize-name').addEventListener('input', (e) => {
-        state.prizes[idx].name = e.target.value;
-      });
-      row.querySelector('.prize-count').addEventListener('input', (e) => {
-        state.prizes[idx].count = Math.max(1, parseInt(e.target.value) || 1);
-      });
+    container.querySelectorAll('.prize-row input').forEach(input => {
+      input.addEventListener('input', syncPrizesFromInputs);
+      input.addEventListener('change', syncPrizesFromInputs);
     });
+  }
+
+  function syncPrizesFromInputs() {
+    const rows = $$('#prizeList .prize-row');
+    if (!rows.length) return;
+    state.prizes = Array.from(rows).map(row => ({
+      name: row.querySelector('.prize-name').value,
+      count: Math.max(1, parseInt(row.querySelector('.prize-count').value, 10) || 1),
+    }));
   }
 
   // ---- Import ----
