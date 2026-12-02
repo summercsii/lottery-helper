@@ -117,12 +117,12 @@ input, textarea, select { font-family: inherit; }
 .mobile-nav-toggle { display: none; }
 .platform-switch { display: inline-flex; gap: 4px; margin-top: 14px; padding: 4px; border: 1px solid var(--border); border-radius: 999px; background: #fff; box-shadow: var(--shadow-sm); }
 .platform-switch[hidden] { display: none; }
-.platform-switch-btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border: 0; border-radius: 999px; color: var(--text-secondary); background: transparent; font-size: .88rem; font-weight: 600; transition: var(--transition); }
+.platform-switch-btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border: 0; border-radius: 999px; color: var(--text-secondary); background: transparent; font-size: .88rem; font-weight: 600; transition: var(--transition); outline: none; }
 .platform-switch-btn:hover { color: var(--text); background: #f8fafc; }
 .platform-switch-btn.active { color: var(--primary-dark); background: var(--primary-light); }
-.platform-mark { display: inline-grid; width: 20px; height: 20px; place-items: center; color: #fff; font-weight: 800; line-height: 1; }
-.facebook-mark { border-radius: 50%; background: #1877f2; font-family: Arial,sans-serif; font-size: 17px; }
-.instagram-mark { border-radius: 6px; background: linear-gradient(135deg,#7c3aed,#ec4899,#f59e0b); font-size: 18px; }
+.platform-switch-btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 3px; }
+.platform-mark { display: inline-block; width: 20px; height: 20px; flex: 0 0 20px; vertical-align: middle; }
+.instagram-mark { padding: 2px; border-radius: 6px; background: linear-gradient(135deg,#7c3aed,#ec4899,#f59e0b); }
 .community-view .platform-title { padding-bottom: 18px; }
 .community-status { display: flex; flex-direction: column; gap: 3px; padding: 14px 18px; margin-bottom: 20px; border: 1px solid #fcd34d; border-radius: var(--radius); background: #fffbeb; color: #92400e; font-size: .9rem; }
 .community-status.is-configured { border-color: #93c5fd; background: #eff6ff; color: #1e40af; }
