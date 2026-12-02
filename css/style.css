@@ -219,6 +219,10 @@ input, textarea, select { font-family: inherit; }
 }
 .mode-content { display: none; }
 .mode-content.active { display: block; }
+#raffleView[data-raffle-type="manual"] [data-social-filter] { display: none !important; }
+#raffleView[data-raffle-type="manual"] #cardSource .card-body { padding-top: 18px; }
+#raffleView[data-raffle-type="manual"] #manualData { min-height: 220px; }
+#raffleView[data-raffle-type="manual"] #fileDrop { padding: 24px; }
 
 /* ---- Forms ---- */
 .form-group { margin-bottom: 16px; }

@@ -18,7 +18,10 @@
   // ---- State ----
   const state = {
     platform: 'facebook',
+    raffleType: 'social',
     participants: [],
+    socialParticipants: [],
+    manualParticipants: [],
     filtered: [],
     excluded: [],
     winners: [],
@@ -48,7 +51,6 @@
     initFacebookSDK();
     bindLogout();
     bindPlatformTabs();
-    bindModeTabs();
     bindCardToggles();
     bindPrizeControls();
     bindImport();
@@ -899,6 +901,7 @@
   function bindPlatformTabs() {
     $$('[data-platform].nav-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
+        switchRaffleType('social');
         showView('raffle');
         $$('[data-platform].nav-tab').forEach((t) => t.classList.remove('active'));
         tab.classList.add('active');
@@ -908,6 +911,7 @@
     });
     $('#navDashboard').addEventListener('click', () => showView('dashboard'));
     $('#navRaffle').addEventListener('click', () => showView('raffle'));
+    $('#navManualRaffle').addEventListener('click', () => showView('generalRaffle'));
     $('#navCommunity').addEventListener('click', () => { showView('community'); refreshCommunity(); });
     $('#navAudit').addEventListener('click', () => { showView('audit'); loadAuditLog().catch(err => showToast(err.message, 'error')); });
     $$('[data-open-view]').forEach((button) => button.addEventListener('click', (event) => {
@@ -921,8 +925,13 @@
   }
 
   function showView(view) {
-    const views = { dashboard: '#dashboardView', raffle: '#raffleView', community: '#communityView', audit: '#auditView' };
-    Object.entries(views).forEach(([name, selector]) => { $(selector).hidden = name !== view; });
+    const isRaffleView = view === 'raffle' || view === 'generalRaffle';
+    $('#dashboardView').hidden = view !== 'dashboard';
+    $('#raffleView').hidden = !isRaffleView;
+    $('#communityView').hidden = view !== 'community';
+    $('#auditView').hidden = view !== 'audit';
+    if (view === 'raffle') switchRaffleType('social');
+    if (view === 'generalRaffle') switchRaffleType('manual');
     state.currentView = view;
     $$('[data-view].nav-tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.view === view));
     $$('[data-platform].nav-tab').forEach((tab) => { tab.hidden = view !== 'raffle'; });
@@ -934,6 +943,24 @@
       if (active) active.classList.add('active');
     }
     if (view === 'audit') loadAuditLog().catch(err => showToast(err.message, 'error'));
+  }
+
+  function switchRaffleType(type) {
+    const nextType = type === 'manual' ? 'manual' : 'social';
+    if (state.raffleType === nextType) {
+      $('#raffleView').dataset.raffleType = nextType;
+      return;
+    }
+    if (state.raffleType === 'manual') state.manualParticipants = state.participants;
+    else state.socialParticipants = state.participants;
+    state.raffleType = nextType;
+    state.participants = nextType === 'manual' ? state.manualParticipants : state.socialParticipants;
+    $('#raffleView').dataset.raffleType = nextType;
+    $('#modeUrl').classList.toggle('active', nextType === 'social');
+    $('#modeManual').classList.toggle('active', nextType === 'manual');
+    updatePlatformUI();
+    applyFilters();
+    renderParticipants();
   }
 
   async function refreshSessionProfile() {
@@ -1170,11 +1197,16 @@
   }
 
   function updatePlatformUI() {
+    const isManual = state.raffleType === 'manual';
     const isFB = state.platform === 'facebook';
-    $('#platformTitle').textContent = isFB ? 'Facebook 抽獎' : 'Instagram 抽獎';
-    $('#platformDesc').textContent = isFB
+    $('#platformTitle').textContent = isManual ? '一般名單抽獎' : (isFB ? 'Facebook 抽獎' : 'Instagram 抽獎');
+    $('#platformDesc').textContent = isManual
+      ? '貼上參加者名單或匯入檔案，設定獎項與資格後即可抽獎。'
+      : isFB
       ? '讀取粉絲專頁貼文留言，由系統透過隨機演算法公平抽出得獎者。'
       : '讀取 Instagram 貼文留言，由系統透過隨機演算法公平抽出得獎者。';
+    const sourceTitle = $('#cardSource .card-header h2');
+    if (sourceTitle) sourceTitle.lastChild.textContent = isManual ? ' 參加者名單' : ' 資料來源';
     $('#postUrl').placeholder = isFB
       ? '請貼上 Facebook 貼文網址'
       : '請貼上 Instagram 貼文網址';
@@ -1183,26 +1215,15 @@
       : '支援格式：https://www.instagram.com/p/... 或 /reel/...';
 
     $$('[data-fb-only]').forEach((el) => {
-      el.style.display = isFB ? '' : 'none';
+      el.style.display = !isManual && isFB ? '' : 'none';
     });
+    $('#modeUrl').classList.toggle('active', !isManual);
+    $('#modeManual').classList.toggle('active', isManual);
 
     state._selectedPostId = null;
     state._selectedPostIsIg = false;
     const existingPostPicker = $('#fbPostPicker');
     if (existingPostPicker) existingPostPicker.remove();
-  }
-
-  // ---- Mode Tabs ----
-  function bindModeTabs() {
-    $$('.mode-tab').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        $$('.mode-tab').forEach((t) => t.classList.remove('active'));
-        tab.classList.add('active');
-        $$('.mode-content').forEach((c) => c.classList.remove('active'));
-        const target = tab.dataset.mode === 'url' ? '#modeUrl' : '#modeManual';
-        $(target).classList.add('active');
-      });
-    });
   }
 
   // ---- Card Toggles ----
@@ -1541,19 +1562,21 @@
     const lines = raw.split('\n').filter((l) => l.trim());
     state.participants = lines.map((line, i) => {
       const parts = line.split(/[,，]/).map((s) => s.trim());
+      const name = parts[0] || `參加者 ${i + 1}`;
       return {
-        id: 'manual_' + i,
-        name: parts[0] || `參加者 ${i + 1}`,
+        id: 'manual_' + name.toLocaleLowerCase(),
+        name,
         comment: parts.slice(1).join(', ') || '',
         time: '',
         hidden: false,
         source: 'manual',
       };
     });
+    state.manualParticipants = state.participants;
 
     applyFilters();
     renderParticipants();
-    logActivity('manual_list_imported', { participantCount: state.participants.length, platform: state.platform });
+    logActivity('manual_list_imported', { participantCount: state.participants.length, platform: 'manual' });
     showToast(`成功匯入 ${state.participants.length} 筆資料！`, 'success');
   }
 
@@ -1661,6 +1684,7 @@
   }
 
   function applyFilters() {
+    const isManual = state.raffleType === 'manual';
     const removeDuplicates = $('#filterDuplicate').checked;
     const removeHidden = $('#filterHidden').checked;
     const excludePage = $('#filterExcludePage').checked;
@@ -1677,7 +1701,7 @@
     const excludedItems = [];
 
     // Exclude page's own comments
-    if (excludePage && state.fbPages && state.fbPages.length > 0) {
+    if (!isManual && excludePage && state.fbPages && state.fbPages.length > 0) {
       const pageIds = new Set(state.fbPages.map(function(p) { return p.id; }));
       list = list.filter((p) => {
         if (pageIds.has(p.id)) {
@@ -1689,7 +1713,7 @@
     }
 
     // Require attached image
-    if (requireImage) {
+    if (!isManual && requireImage) {
       list = list.filter((p) => {
         if (!p.commentImage) {
           excludedItems.push(p);
@@ -1700,7 +1724,7 @@
     }
 
     // Remove hidden
-    if (removeHidden) {
+    if (!isManual && removeHidden) {
       list = list.filter((p) => {
         if (p.hidden) {
           excludedItems.push(p);
@@ -1736,7 +1760,7 @@
     }
 
     // Tag friends filter (use message_tags from API, fallback to @ count)
-    if (tagMin > 0) {
+    if (!isManual && tagMin > 0) {
       list = list.filter((p) => {
         const tags = p.tagCount != null ? p.tagCount : (p.comment.match(/@/g) || []).length;
         if (tags < tagMin) {
@@ -1771,6 +1795,8 @@
 
     state.filtered = list;
     state.excluded = excludedItems;
+    if (isManual) state.manualParticipants = state.participants;
+    else state.socialParticipants = state.participants;
   }
 
   function renderParticipants() {
@@ -1786,13 +1812,13 @@
         <div class="empty-state">
           <svg viewBox="0 0 24 24" width="48" height="48" fill="currentColor" opacity="0.2"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></svg>
           <p>尚無資料</p>
-          <small>請先從上方匯入留言資料</small>
+          <small>${state.raffleType === 'manual' ? '請貼上或上傳參加者名單' : '請先選擇貼文並匯入留言資料'}</small>
         </div>`;
       $('#btnDraw').disabled = true;
       return;
     }
 
-    const showTagBadge = parseInt($('#filterTagMin').value) > 0;
+    const showTagBadge = state.raffleType !== 'manual' && parseInt($('#filterTagMin').value) > 0;
     const items = state.filtered
       .map(
         (p, i) => `
@@ -1956,7 +1982,7 @@
     $('#drawResults').hidden = false;
     if (!state._drawAuditLogged && allWinners.length > 0) {
       state._drawAuditLogged = true;
-      logActivity('draw_completed', { platform: state.platform, winnerCount: allWinners.length, participantCount: state.filtered.length });
+      logActivity('draw_completed', { platform: state.raffleType === 'manual' ? 'manual' : state.platform, winnerCount: allWinners.length, participantCount: state.filtered.length });
     }
 
     const activityName = $('#activityName').value.trim() || '抽獎結果';
@@ -2026,7 +2052,7 @@
 
     const activityName = $('#activityName').value.trim() || '抽獎結果';
     downloadFile(header + rows, `${activityName}.csv`, 'text/csv;charset=utf-8');
-    logActivity('csv_exported', { platform: state.platform, winnerCount: allWinners.length });
+    logActivity('csv_exported', { platform: state.raffleType === 'manual' ? 'manual' : state.platform, winnerCount: allWinners.length });
     showToast('CSV 已匯出', 'success');
   }
 
@@ -2116,7 +2142,7 @@
       a.download = `${activityName}.png`;
       a.click();
       URL.revokeObjectURL(url);
-      logActivity('image_exported', { platform: state.platform, winnerCount: allWinners.length });
+      logActivity('image_exported', { platform: state.raffleType === 'manual' ? 'manual' : state.platform, winnerCount: allWinners.length });
     });
 
     showToast('圖片已匯出', 'success');
