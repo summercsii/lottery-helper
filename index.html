@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="apple-touch-icon" href="img/favicon.png">
-  <link rel="stylesheet" href="css/style.css?v=20261202e">
+  <link rel="stylesheet" href="css/style.css?v=20261202f">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script async defer crossorigin="anonymous" src="https://connect.facebook.net/zh_TW/sdk.js"></script>
 </head>
@@ -210,6 +210,14 @@
                 <label for="activityName">活動名稱</label>
                 <input type="text" id="activityName" placeholder="例：年末感恩抽獎活動" class="input">
               </div>
+              <div class="form-group">
+                <label>抽獎動畫</label>
+                <label class="check-item animation-setting">
+                  <input type="checkbox" id="enableDrawAnimation" checked>
+                  <span class="checkmark"></span>
+                  <div><strong>播放抽獎動畫</strong><small>關閉後直接抽出得獎者；結果仍保留在頁面上。</small></div>
+                </label>
+              </div>
 
               <!-- Prizes -->
               <div class="form-group">
@@ -338,6 +346,16 @@
         <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/></svg>
         立即開獎
       </button>
+
+      <section class="card draw-results draw-results-inline" id="drawResults" hidden>
+        <div class="results-header"><h2>🎉 抽獎結果</h2><p id="resultsActivityName"></p></div>
+        <div class="results-list" id="resultsList"></div>
+        <div class="results-actions">
+          <button class="btn btn-primary" id="btnExportImage" type="button">匯出圖片</button>
+          <button class="btn btn-secondary" id="btnExportCSV" type="button">匯出 CSV</button>
+          <button class="btn btn-outline" id="btnRedraw" type="button">重新抽獎</button>
+        </div>
+      </section>
     </div>
   </main>
 
@@ -411,27 +429,9 @@
           </div>
         </div>
         <button class="btn btn-accent btn-lg" id="btnReveal">揭曉得獎者</button>
+        <button class="btn btn-outline btn-finish-draw" id="btnFinishDrawNow" type="button">直接完成並顯示結果</button>
       </div>
 
-      <!-- Results State -->
-      <div class="draw-results" id="drawResults" hidden>
-        <div class="results-header">
-          <h2>🎉 抽獎結果</h2>
-          <p id="resultsActivityName"></p>
-        </div>
-        <div class="results-list" id="resultsList"></div>
-        <div class="results-actions">
-          <button class="btn btn-primary" id="btnExportImage">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
-            匯出圖片
-          </button>
-          <button class="btn btn-secondary" id="btnExportCSV">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-            匯出 CSV
-          </button>
-          <button class="btn btn-outline" id="btnRedraw">重新抽獎</button>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -488,6 +488,6 @@
   </footer>
 
   <script src="js/community-config.js?v=20261129c"></script>
-  <script src="js/app.js?v=20261202f"></script>
+  <script src="js/app.js?v=20261202g"></script>
 </body>
 </html>

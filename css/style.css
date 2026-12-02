@@ -654,6 +654,7 @@ img.p-avatar { background: none; }
   border-radius: 50%;
   transition: var(--transition);
 }
+.modal-close[hidden] { display: none; }
 .modal-close:hover { background: #f1f5f9; color: var(--text); }
 
 .modal-help { max-width: 640px; }
@@ -732,6 +733,10 @@ img.p-avatar { background: none; }
 
 /* ---- Results ---- */
 .draw-results { text-align: center; }
+.draw-results-inline { padding: 24px; margin-top: 24px; text-align: left; scroll-margin-top: 80px; }
+.draw-results-inline .results-actions { justify-content: flex-start; }
+.animation-setting { margin: 0; padding: 10px 12px; background: #f8fafc; border: 1px solid var(--border); }
+.btn-finish-draw { display: block; margin: 12px auto 0; }
 .results-header { margin-bottom: 24px; }
 .results-header h2 { font-size: 1.5rem; }
 .results-header p { color: var(--text-secondary); margin-top: 4px; }

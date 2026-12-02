@@ -1938,13 +1938,15 @@
     $('#btnDraw').addEventListener('click', startDraw);
     $('#modalClose').addEventListener('click', closeDrawModal);
     $('#btnReveal').addEventListener('click', revealWinner);
+    $('#btnFinishDrawNow').addEventListener('click', finishDrawImmediately);
     $('#btnRedraw').addEventListener('click', redraw);
     $('#btnExportCSV').addEventListener('click', exportCSV);
     $('#btnExportImage').addEventListener('click', exportImage);
-
-    $('#drawModal').addEventListener('click', (e) => {
-      if (e.target === $('#drawModal')) closeDrawModal();
-    });
+    const animationToggle = $('#enableDrawAnimation');
+    try {
+      animationToggle.checked = localStorage.getItem('lottery_draw_animation') !== 'false';
+      animationToggle.addEventListener('change', () => localStorage.setItem('lottery_draw_animation', String(animationToggle.checked)));
+    } catch (_e) {}
   }
 
   let currentPrizeIndex = 0;
@@ -1976,8 +1978,27 @@
     currentWinnerIndex = 0;
     state.winners = [];
 
-    openDrawModal();
-    preparePrizeDraw();
+    $('#drawResults').hidden = true;
+    if ($('#enableDrawAnimation').checked) {
+      openDrawModal();
+      preparePrizeDraw();
+    } else {
+      finishDrawImmediately();
+    }
+  }
+
+  function finishDrawImmediately() {
+    clearInterval(slotInterval);
+    for (let prizeIndex = currentPrizeIndex; prizeIndex < state.prizes.length; prizeIndex++) {
+      const prize = state.prizes[prizeIndex];
+      const firstWinner = prizeIndex === currentPrizeIndex ? currentWinnerIndex : 0;
+      for (let winnerIndex = firstWinner; winnerIndex < prize.count && drawPool.length > 0; winnerIndex++) {
+        const idx = Math.floor(Math.random() * drawPool.length);
+        const winner = drawPool.splice(idx, 1)[0];
+        allWinners.push({ prize: prize.name, name: winner.name, redemptionCode: winner.redemptionCode || '', userIdentifier: winner.userIdentifier || '', comment: winner.comment, picture: winner.picture || '', commentImage: winner.commentImage || '' });
+      }
+    }
+    showResults();
   }
 
   function preparePrizeDraw() {
@@ -2076,6 +2097,7 @@
     clearInterval(slotInterval);
     $('#drawStage').hidden = true;
     $('#drawResults').hidden = false;
+    closeDrawModal();
     if (!state._drawAuditLogged && allWinners.length > 0) {
       state._drawAuditLogged = true;
       logActivity('draw_completed', { platform: state.raffleType === 'manual' ? 'manual' : state.platform, winnerCount: allWinners.length, participantCount: state.filtered.length });
@@ -2120,7 +2142,9 @@
     $('#resultsList').innerHTML = html;
     state.winners = allWinners;
 
-    launchConfetti();
+    if ($('#enableDrawAnimation').checked) launchConfetti();
+    else removeConfetti();
+    $('#drawResults').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function redraw() {
@@ -2129,6 +2153,7 @@
   }
 
   function openDrawModal() {
+    $('#modalClose').hidden = true;
     $('#drawModal').classList.add('show');
     document.body.style.overflow = 'hidden';
   }
@@ -2138,6 +2163,7 @@
     document.body.style.overflow = '';
     clearInterval(slotInterval);
     removeConfetti();
+    $('#modalClose').hidden = false;
   }
 
   // ---- Export ----
