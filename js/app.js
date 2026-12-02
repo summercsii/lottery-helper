@@ -899,25 +899,59 @@
 
   // ---- Platform Tabs ----
   function bindPlatformTabs() {
-    $$('[data-platform].nav-tab').forEach((tab) => {
+    $$('.platform-switch-btn[data-platform]').forEach((tab) => {
       tab.addEventListener('click', () => {
         switchRaffleType('social');
         showView('raffle');
-        $$('[data-platform].nav-tab').forEach((t) => t.classList.remove('active'));
+        $$('.platform-switch-btn[data-platform]').forEach((t) => t.classList.remove('active'));
         tab.classList.add('active');
         state.platform = tab.dataset.platform;
         updatePlatformUI();
       });
     });
-    $('#navDashboard').addEventListener('click', () => showView('dashboard'));
-    $('#navRaffle').addEventListener('click', () => showView('raffle'));
-    $('#navManualRaffle').addEventListener('click', () => showView('generalRaffle'));
-    $('#navCommunity').addEventListener('click', () => { showView('community'); refreshCommunity(); });
-    $('#navAudit').addEventListener('click', () => { showView('audit'); loadAuditLog().catch(err => showToast(err.message, 'error')); });
+    const closeNavigation = () => {
+      $('#raffleNavMenu').hidden = true;
+      $('#navRaffle').setAttribute('aria-expanded', 'false');
+      $('#mainNav').classList.remove('is-open');
+      $('#mobileNavToggle').setAttribute('aria-expanded', 'false');
+    };
+    $('#navDashboard').addEventListener('click', () => { showView('dashboard'); closeNavigation(); });
+    const raffleToggle = $('#navRaffle');
+    const raffleMenu = $('#raffleNavMenu');
+    raffleToggle.addEventListener('click', () => {
+      const isOpen = raffleToggle.getAttribute('aria-expanded') === 'true';
+      raffleToggle.setAttribute('aria-expanded', String(!isOpen));
+      raffleMenu.hidden = isOpen;
+    });
+    $('#mobileNavToggle').addEventListener('click', () => {
+      const isOpen = $('#mainNav').classList.toggle('is-open');
+      $('#mobileNavToggle').setAttribute('aria-expanded', String(isOpen));
+    });
+    document.addEventListener('click', (event) => {
+      if (!$('#raffleNavGroup').contains(event.target)) {
+        raffleToggle.setAttribute('aria-expanded', 'false');
+        raffleMenu.hidden = true;
+      }
+      if (!$('#mainNav').contains(event.target) && !$('#mobileNavToggle').contains(event.target)) {
+        $('#mainNav').classList.remove('is-open');
+        $('#mobileNavToggle').setAttribute('aria-expanded', 'false');
+      }
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        raffleToggle.setAttribute('aria-expanded', 'false');
+        raffleMenu.hidden = true;
+        $('#mainNav').classList.remove('is-open');
+        $('#mobileNavToggle').setAttribute('aria-expanded', 'false');
+      }
+    });
+    $('#navCommunity').addEventListener('click', () => { showView('community'); closeNavigation(); refreshCommunity(); });
+    $('#navAudit').addEventListener('click', () => { showView('audit'); closeNavigation(); loadAuditLog().catch(err => showToast(err.message, 'error')); });
     $$('[data-open-view]').forEach((button) => button.addEventListener('click', (event) => {
       event.preventDefault();
       const view = button.dataset.openView;
       showView(view);
+      closeNavigation();
       if (view === 'community') refreshCommunity();
       if (view === 'audit') loadAuditLog().catch(err => showToast(err.message, 'error'));
     }));
@@ -934,14 +968,15 @@
     if (view === 'generalRaffle') switchRaffleType('manual');
     state.currentView = view;
     $$('[data-view].nav-tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.view === view));
-    $$('[data-platform].nav-tab').forEach((tab) => { tab.hidden = view !== 'raffle'; });
-    const divider = $('.nav-divider');
-    if (divider) divider.hidden = view !== 'raffle';
+    const raffleActive = view === 'raffle' || view === 'generalRaffle';
+    $('#navRaffle').classList.toggle('active', raffleActive);
+    $('#socialPlatformSwitch').hidden = view !== 'raffle';
     $('#navAudit').hidden = false;
     if (view === 'raffle') {
-      const active = document.querySelector('[data-platform="' + state.platform + '"]');
+      const active = document.querySelector('.platform-switch-btn[data-platform="' + state.platform + '"]');
       if (active) active.classList.add('active');
     }
+    $$('#raffleNavMenu [data-open-view]').forEach((item) => item.classList.toggle('active', item.dataset.openView === view));
     if (view === 'audit') loadAuditLog().catch(err => showToast(err.message, 'error'));
   }
 
