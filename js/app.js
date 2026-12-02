@@ -1274,14 +1274,13 @@
 
   // ---- Prize Controls ----
   function bindPrizeControls() {
+    renderPrizes();
     $('#btnAddPrize').addEventListener('click', () => {
-      syncPrizesFromInputs();
       const idx = state.prizes.length;
       state.prizes.push({ name: `獎品 ${idx + 1}`, count: 1 });
       renderPrizes();
     });
     $('#btnRemovePrize').addEventListener('click', () => {
-      syncPrizesFromInputs();
       if (state.prizes.length > 1) {
         state.prizes.pop();
         renderPrizes();
@@ -1289,8 +1288,11 @@
     });
 
     $('#btnBatchPrize').addEventListener('click', () => {
-      const area = $('#batchPrizeArea');
-      area.hidden = !area.hidden;
+      openPrizeEditor(false);
+    });
+
+    $('#btnEditPrize').addEventListener('click', () => {
+      openPrizeEditor(true);
     });
 
     $('#btnCancelBatch').addEventListener('click', () => {
@@ -1300,59 +1302,43 @@
 
     $('#btnApplyBatch').addEventListener('click', () => {
       const text = $('#batchPrizeInput').value.trim();
-      if (!text) return;
-      const lines = text.split('\n').filter(l => l.trim());
-      const parsed = [];
-      lines.forEach(line => {
-        line = line.trim();
-        var m = line.match(/^(.+?)\s*[xX×]\s*(\d+)$/);
-        if (m) {
-          parsed.push({ name: m[1].trim(), count: parseInt(m[2]) || 1 });
-        } else {
-          m = line.match(/^(.+?)[,，]\s*(\d+)$/);
-          if (m) {
-            parsed.push({ name: m[1].trim(), count: parseInt(m[2]) || 1 });
-          } else {
-            parsed.push({ name: line, count: 1 });
-          }
-        }
-      });
-      if (parsed.length > 0) {
-        state.prizes = parsed;
-        renderPrizes();
-        $('#batchPrizeArea').hidden = true;
-        $('#batchPrizeInput').value = '';
-        showToast('已套用 ' + parsed.length + ' 個獎項！', 'success');
+      const parsed = parsePrizeText(text);
+      if (!parsed.length) {
+        showToast('請至少輸入一個獎項名稱與名額。', 'warning');
+        return;
       }
+      state.prizes = parsed;
+      renderPrizes();
+      $('#batchPrizeArea').hidden = true;
+      $('#batchPrizeInput').value = '';
+      showToast('已儲存 ' + parsed.length + ' 個獎項。', 'success');
     });
+  }
+
+  function openPrizeEditor(loadCurrentPrizes) {
+    const area = $('#batchPrizeArea');
+    const textarea = $('#batchPrizeInput');
+    textarea.value = loadCurrentPrizes
+      ? state.prizes.map(prize => `${prize.name},${prize.count}`).join('\n')
+      : '';
+    area.hidden = false;
+    textarea.focus();
+  }
+
+  function parsePrizeText(text) {
+    return text.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
+      const match = line.match(/^(.+?)\s*[xX×]\s*(\d+)$/) || line.match(/^(.+?)[,，]\s*(\d+)$/);
+      return match
+        ? { name: match[1].trim(), count: Math.max(1, parseInt(match[2], 10) || 1) }
+        : { name: line, count: 1 };
+    }).filter(prize => prize.name);
   }
 
   function renderPrizes() {
     const container = $('#prizeList');
     container.innerHTML = state.prizes
-      .map(
-        (p, i) => `
-      <div class="prize-row" data-index="${i}">
-        <input type="text" class="input prize-name" aria-label="第 ${i + 1} 個獎項名稱" placeholder="獎品名稱（可編輯）" value="${escapeHtml(p.name)}">
-        <input type="number" class="input prize-count" aria-label="第 ${i + 1} 個獎項名額" min="1" value="${p.count}" title="中獎人數">
-        <span class="prize-count-label">名</span>
-      </div>`
-      )
+      .map((prize) => `<div class="prize-summary-item"><span>${escapeHtml(prize.name)}</span><span>${prize.count} 個名額</span></div>`)
       .join('');
-
-    container.querySelectorAll('.prize-row input').forEach(input => {
-      input.addEventListener('input', syncPrizesFromInputs);
-      input.addEventListener('change', syncPrizesFromInputs);
-    });
-  }
-
-  function syncPrizesFromInputs() {
-    const rows = $$('#prizeList .prize-row');
-    if (!rows.length) return;
-    state.prizes = Array.from(rows).map(row => ({
-      name: row.querySelector('.prize-name').value,
-      count: Math.max(1, parseInt(row.querySelector('.prize-count').value, 10) || 1),
-    }));
   }
 
   // ---- Import ----
@@ -1962,15 +1948,6 @@
   let slotInterval = null;
 
   function startDraw() {
-    // Read prizes from DOM
-    state.prizes = [];
-    $$('.prize-row').forEach((row) => {
-      state.prizes.push({
-        name: row.querySelector('.prize-name').value || '獎品',
-        count: Math.max(1, parseInt(row.querySelector('.prize-count').value) || 1),
-      });
-    });
-
     const totalNeeded = state.prizes.reduce((sum, p) => sum + p.count, 0);
     if (state.filtered.length < totalNeeded) {
       showToast(`符合條件的人數 (${state.filtered.length}) 不足以抽出 ${totalNeeded} 位得獎者`, 'warning');

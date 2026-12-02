@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="img/favicon.png">
   <link rel="apple-touch-icon" href="img/favicon.png">
-  <link rel="stylesheet" href="css/style.css?v=20261202g">
+  <link rel="stylesheet" href="css/style.css?v=20261202h">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script async defer crossorigin="anonymous" src="https://connect.facebook.net/zh_TW/sdk.js"></script>
 </head>
@@ -221,24 +221,19 @@
               <!-- Prizes -->
               <div class="form-group">
                 <label>獎項設定</label>
-                <div id="prizeList">
-                  <div class="prize-row" data-index="0">
-                    <input type="text" class="input prize-name" placeholder="獎品名稱" value="獎品 1">
-                    <input type="number" class="input prize-count" min="1" value="1" title="中獎人數">
-                    <span class="prize-count-label">名</span>
-                  </div>
-                </div>
+                <div id="prizeList" class="prize-summary-list"></div>
                 <div class="btn-row" style="margin-top: 8px">
                   <button class="btn btn-sm btn-outline" id="btnAddPrize" type="button">+ 增加獎項</button>
                   <button class="btn btn-sm btn-outline btn-danger-outline" id="btnRemovePrize" type="button">- 減少獎項</button>
-                  <button class="btn btn-sm btn-outline" id="btnBatchPrize" type="button">📋 批次輸入</button>
+                  <button class="btn btn-sm btn-outline" id="btnBatchPrize" type="button">☷ 文字輸入</button>
+                  <button class="btn btn-sm btn-outline" id="btnEditPrize" type="button">✎ 編輯獎項</button>
                 </div>
-                <small class="hint">批次套用後，直接點選下方「獎品名稱」或「名額」欄位即可修改。</small>
+                <small class="hint">每行輸入一個獎項，格式為「獎品名稱,數量」。</small>
                 <div id="batchPrizeArea" class="batch-prize-area" hidden>
-                  <textarea id="batchPrizeInput" class="input textarea" rows="5" placeholder="每行一個獎項，格式：&#10;獎品名稱 x 數量&#10;&#10;範例：&#10;iPhone 16 x1&#10;AirPods x3&#10;超商禮券 x5"></textarea>
-                  <div class="btn-row" style="margin-top: 6px">
-                    <button class="btn btn-sm btn-primary" id="btnApplyBatch" type="button">套用</button>
+                  <textarea id="batchPrizeInput" class="input textarea prize-editor" rows="8" aria-label="獎項文字編輯" placeholder="每行一個獎項，例如：&#10;野餐墊,1&#10;保溫瓶,2&#10;超商禮券 x3"></textarea>
+                  <div class="prize-editor-actions">
                     <button class="btn btn-sm btn-outline" id="btnCancelBatch" type="button">取消</button>
+                    <button class="btn btn-sm btn-primary" id="btnApplyBatch" type="button">儲存</button>
                   </div>
                 </div>
               </div>
@@ -487,6 +482,6 @@
   </footer>
 
   <script src="js/community-config.js?v=20261129c"></script>
-  <script src="js/app.js?v=20261202h"></script>
+  <script src="js/app.js?v=20261202i"></script>
 </body>
 </html>

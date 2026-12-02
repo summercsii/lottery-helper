@@ -742,6 +742,12 @@ img.p-avatar { background: none; }
 .animation-setting small { margin-top: 2px; color: var(--text-muted); font-size: .78rem; }
 .prize-row .input { min-width: 0; background: #fff; }
 .prize-row .input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+.prize-summary-list { max-height: 220px; overflow-y: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
+.prize-summary-item { display: flex; justify-content: space-between; gap: 12px; padding: 5px 2px; color: var(--text); font-size: .9rem; }
+.prize-summary-item + .prize-summary-item { border-top: 1px solid #eef2f7; }
+.prize-summary-item span:last-child { color: var(--text-secondary); white-space: nowrap; }
+.prize-editor { min-height: 240px; resize: vertical; line-height: 1.6; }
+.prize-editor-actions { display: flex; justify-content: center; gap: 10px; margin-top: 12px; }
 .btn-finish-draw { display: block; margin: 12px auto 0; }
 .results-header { margin-bottom: 24px; }
 .results-header h2 { font-size: 1.5rem; }
